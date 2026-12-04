@@ -480,7 +480,7 @@ def dibujar_fotograma_simulacion(
     ax_cred.text(
         0.5,
         0.5,
-        "Modelado con OpenFOAM  ·  Simulación propia, malla de 0,05 m, baño de 2,0 × 1,6 × 2,4 m",
+        "Modelado con OpenFOAM  ·  Simulación propia, chorro a 120 m/s, malla fina de 0,025 m en el penacho, baño de 2,0 × 1,6 × 2,4 m",
         ha="center",
         va="center",
         fontsize=11,

@@ -77,7 +77,7 @@ def convertir_a_vtk(directorio_caso):
     # foamToVTK necesita el entorno de OpenFOAM cargado.
     comando = (
         "source /opt/openfoam14/etc/bashrc && "
-        "cd %s && nice -n 19 taskset -c 8-11 foamToVTK -ascii > log.foamToVTK 2>&1"
+        "cd %s && nice -n 19 taskset -c 0-5 foamToVTK -ascii > log.foamToVTK 2>&1"
         % directorio_caso
     )
     subprocess.run(["bash", "-c", comando], check=True, env=entorno)
@@ -229,6 +229,13 @@ def procesar_caso(raiz, nombre):
     nubes = {}
     rng = np.random.default_rng(20261204)
     tiempos_por_archivo = tiempos_de_nube(directorio_caso)
+    # Los nombres cloud_<paso>.vtk no ordenan cronológicamente con glob
+    # (p. ej. cloud_17972.vtk va antes que cloud_1798.vtk): se ordenan
+    # por tiempo simulado para que el índice de p<i>/n<i> en el NPZ
+    # coincida con tiempos[i], que es lo que espera el render.
+    archivos.sort(
+        key=lambda ruta: tiempos_por_archivo[os.path.basename(ruta)]
+    )
     for indice, ruta_vtk in enumerate(archivos):
         # El instante se lee del log de foamToVTK (ver tiempos_de_nube).
         tiempo = tiempos_por_archivo[os.path.basename(ruta_vtk)]

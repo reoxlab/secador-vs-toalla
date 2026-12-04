@@ -2,10 +2,10 @@
   "secador": {
     "caso": "secador",
     "instantes": 29,
-    "pico_gotas_L": 815.625,
-    "t_pico_s": 13.500249,
-    "final_gotas_L": 634.375,
-    "t_final_s": 14.000231
+    "pico_gotas_L": 343.75,
+    "t_pico_s": 9.999948,
+    "final_gotas_L": 93.75,
+    "t_final_s": 14.000209
   },
   "toalla": {
     "caso": "toalla",

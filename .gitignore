@@ -4,6 +4,9 @@ openfoam/toalla/
 openfoam/secador-v010/
 openfoam/toalla-v010/
 openfoam/series-v010/
+openfoam/secador-v020/
+openfoam/toalla-v020/
+openfoam/series-v020/
 render/frames/
 __pycache__/
 *.pyc

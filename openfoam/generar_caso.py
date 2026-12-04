@@ -1,22 +1,27 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Generador de los dos casos OpenFOAM del proyecto secador-vs-toalla (v0.2.0).
+"""Generador de los dos casos OpenFOAM del proyecto secador-vs-toalla (v0.3.0).
 
 Genera, a partir de una plantilla común, los directorios de caso
 ``secador/`` (secador de chorro) y ``toalla/`` (toalla de papel) con el
 solucionador ``denseParticleFoam`` (OpenFOAM 14, módulo
 incompressibleDenseParticleFluid, nube MPPIC).
 
-Geometría v0.2.0 (ver docs/modelo.md §10): un baño de 2,0 m (x) ×
-1,6 m (y) × 2,4 m (z), malla de 0,05 m (**61.356 celdas**), con las
-manos como bloque sólido bajo la boca del aparato (x 0-0,35 m,
-y 0,65-0,95 m, z 0,80-0,90 m, parche ``manos``). El dispositivo está
-en la pared x = 0: parche ``chorro`` (0,30 m × 0,12 m, a 1,10 m de
-altura) y rejilla ``salida`` en la pared opuesta. Gas con turbulencia
-k-omega SST. La inyección de gotas del secador se reparte entre el
-chorro (patchInjection) y la zona de las manos (coneInjection con
-dispersión, gotas arrancadas de las manos por el rebote del chorro);
-la toalla inyecta solo en la zona de las manos.
+Geometría v0.3.0 (ver docs/modelo.md §11): un baño de 2,0 m (x) ×
+1,6 m (y) × 2,4 m (z), malla base de 0,05 m con refinamiento local a
+0,025 m en el penacho (banda central en y, 0,65-0,95 m, y tramos en z
+0,90-1,80 m, incluida la boca), **100.152 celdas**, con las manos como
+bloque sólido bajo la boca del aparato (x 0-0,35 m, y 0,65-0,95 m,
+z 0,80-0,90 m, parche ``manos``). El dispositivo está en la pared
+x = 0: parche ``chorro`` (0,30 m × 0,12 m, a 1,10 m de altura) y
+rejilla ``salida`` en la pared opuesta. Gas con turbulencia k-omega
+SST. El chorro del secador va a VELOCIDAD REAL (120 m/s en boquilla,
+como un secador de manos de alta velocidad). La inyección de gotas
+del secador se reparte entre el chorro (patchInjection) y la zona de
+las manos (coneInjection con dispersión, gotas arrancadas de las
+manos por el rebote del chorro); la toalla inyecta solo en la zona
+de las manos. El total inyectado no cambia respecto a v0.2.0
+(10⁶ gotas/s, ~0,65 mL por secado): no se inventa agua.
 
 Uso:
     python3 generar_caso.py [directorio_raíz]
@@ -43,12 +48,15 @@ CORTES_X = [0.0, 0.35, 2.0]
 CELDAS_X = [7, 33]
 #: Cortes en y: el tramo central (0,65-0,95 m) centra el aparato.
 CORTES_Y = [0.0, 0.65, 0.95, 1.6]
-#: Celdas por tramo en y (tamaño 0,05 m).
-CELDAS_Y = [13, 6, 13]
-#: Cortes en z: 0,80-0,90 m son las manos; 1,10-1,22 m la boca.
-CORTES_Z = [0.0, 0.80, 0.90, 1.10, 1.22, 2.1, 2.4]
-#: Celdas por tramo en z (tamaño 0,05 m).
-CELDAS_Z = [16, 2, 4, 2, 18, 6]
+#: Celdas por tramo en y: la banda central (penacho) va a 0,025 m,
+#: los laterales a 0,05 m.
+CELDAS_Y = [13, 12, 13]
+#: Cortes en z: 0,80-0,90 m son las manos; 1,10-1,22 m la boca;
+#: 1,22-1,80 m el penacho hasta la zona de respiración.
+CORTES_Z = [0.0, 0.80, 0.90, 1.10, 1.22, 1.8, 2.1, 2.4]
+#: Celdas por tramo en z: 0,05 m fuera del penacho; 0,025 m en
+#: 0,90-1,10 m y 1,22-1,80 m, y 0,024 m en la boca (1,10-1,22 m).
+CELDAS_Z = [16, 2, 8, 5, 23, 6, 6]
 #: Tramo en x de las manos (índice en CORTES_X).
 TRAMO_X_MANOS = 0
 #: Tramo en y de las manos (índice en CORTES_Y).
@@ -60,7 +68,9 @@ TRAMO_Y_APARATO = 1
 #: Tramo en z de la boca del aparato (índice en CORTES_Z).
 TRAMO_Z_CHORRO = 3
 #: Tramo en z de la rejilla de ventilación (índice en CORTES_Z).
-TRAMO_Z_SALIDA = 5
+#: v0.3.0: el corte extra en 1,80 m desplaza la rejilla al tramo 6;
+#: sigue siendo z 2,10-2,40 m, igual que en v0.2.0.
+TRAMO_Z_SALIDA = 6
 #: Caja de las manos como obstáculo sólido (m): x, y, z.
 MANOS_CAJA = ((0.0, 0.35), (0.65, 0.95), (0.80, 0.90))
 #: Punto de inyección cónica sobre las manos (m): justo encima de ellas.
@@ -74,12 +84,13 @@ CASOS = {
     "secador": {
         # Velocidad del chorro de aire (m/s): sale de la pared en +x y
         # hacia abajo (-z), como un secador de chorro real. El módulo
-        # (~21,6 m/s) es AJUSTADO: los secadores reales superan los
-        # 100 m/s en boquilla, pero con malla de 0,05 m eso exigiría un
-        # dt diminuto; el chorro sigue dominando el flujo del baño.
-        "u_chorro": (18.0, 0.0, -12.0),
+        # es 120 m/s: VELOCIDAD REAL en boquilla (los secadores de
+        # alta velocidad dan 100-200 m/s; p. ej. Dyson Airblade
+        # ~190 m/s). Misma dirección que en v0.2.0 (34° bajo la
+        # horizontal): cambia la velocidad, no la geometría.
+        "u_chorro": (100.0, 0.0, -67.0),
         # Velocidad inicial de las gotas inyectadas en el chorro (m/s).
-        "u_inyeccion": (18.0, 0.0, -12.0),
+        "u_inyeccion": (100.0, 0.0, -67.0),
         # Parcelas lagrangianas por segundo inyectadas en el chorro.
         "parcelas_por_segundo": 1000,
         # Gotas reales que representa cada parcela del chorro.
@@ -123,9 +134,23 @@ INTERVALO_ESCRITURA = 0.5
 #: Paso de tiempo máximo permitido por el control adaptable (s).
 DT_MAX = 0.005
 #: Número de Courant máximo del control adaptable.
-MAX_CO = 0.5
+#: v0.3.0: 3,0 (validado por piloto, ver docs/modelo.md §11). Con el
+#: chorro a 120 m/s y celdas de 0,025 m, Co 0,5 daría dt ~1e-4 s y
+#: ~140.000 pasos (~16 h en HAL); Co 1,0 daría dt 1,8e-4 s y ~76.000
+#: pasos (~7 h). PIMPLE es implícito y admite Co > 1; el piloto a
+#: Co 3,0 (dt 5,6e-4 s) reproduce el campo de gas del piloto a Co 1,0
+#: a 0,5 s dentro del 5 % (|U| en zona 6,68 vs 6,51 m/s; U_z -4,75 vs
+#: -4,49 m/s) y las gotas se mueven menos de una celda por paso en el
+#: penacho (30 m/s x 5,6e-4 s = 1,7 cm < 0,025 m) y ~1,3 celdas en el
+#: chorro, que el seguimiento lagrangiano resuelve cara a cara.
+MAX_CO = 3.0
 #: Número de subdominios para la corrida en paralelo.
-N_SUBDOMINIOS = 4
+#: v0.3.0: 6 subdominios en los 6 núcleos físicos de HAL (0-5, sin
+#: hiperhilos: HAL es un i5 de 6 núcleos con 12 hilos lógicos y MPI
+#: solo ve 6 huecos en 0-7; con 8 rangos daba error de asignación).
+#: El coordinador de ventilador-ventana ocupa los núcleos 8-11
+#: (segundos hilos de los núcleos 2-5); nice 19 en la corrida.
+N_SUBDOMINIOS = 6
 #: Intensidad turbulenta supuesta en la boca (5 %) para k y omega.
 INTENSIDAD_TURBULENTA = 0.05
 #: Escala de longitud turbulenta en la boca (m): 7 % del diámetro
@@ -177,13 +202,17 @@ FoamFile
 
 
 def generar_block_mesh_dict():
-    """Genera el texto de blockMeshDict del baño (v0.2.0).
+    """Genera el texto de blockMeshDict del baño (v0.3.0).
 
-    Construye 35 bloques (2 tramos en x × 3 en y × 6 en z, menos el
+    Construye 41 bloques (2 tramos en x × 3 en y × 7 en z, menos el
     bloque sólido de las manos) que cubren todo el baño, con los
     parches ``chorro`` (boca del aparato en x = 0), ``salida``
     (rejilla en x = 2,0 m), ``manos`` (caras del bloque sólido de las
     manos, con la normal hacia el fluido) y ``paredes`` (resto).
+    La malla es conforme (blockMesh no admite refinamiento
+    no conforme): el refinamiento a 0,025 m del penacho se hace con
+    tramos completos — banda central en y y tramos en z 0,90-1,80 m
+    — que se extienden por todo el baño en esa franja.
 
     Devuelve:
         Texto completo del archivo blockMeshDict (unidades en metros).
@@ -302,7 +331,9 @@ def generar_block_mesh_dict():
 
     return (
         _cabecera("blockMeshDict", "dictionary", "system")
-        + """// Baño reducido: 2,0 m (x) x 1,6 m (y) x 2,4 m (z), malla de 0,05 m.
+        + """// Baño reducido: 2,0 m (x) x 1,6 m (y) x 2,4 m (z), malla base de
+// 0,05 m con refinamiento local a 0,025 m en el penacho (banda central
+// en y, tramos en z 0,90-1,80 m). Chorro a 120 m/s (v0.3.0).
 // Manos como bloque sólido bajo la boca (x 0-0,35 m, y 0,65-0,95 m,
 // z 0,80-0,90 m). Generado por generar_caso.py — no editar a mano.
 
@@ -376,7 +407,8 @@ def generar_control_dict():
     """Genera el texto de system/controlDict.
 
     Tiempo final 14 s (10 s de secado + 4 s de cola), paso adaptable con
-    Courant máximo 0,5 y escritura cada 0,5 s.
+    Courant máximo 3,0 (v0.3.0, validado por piloto) y escritura
+    cada 0,5 s.
 
     Devuelve:
         Texto completo del archivo controlDict.
@@ -1050,7 +1082,7 @@ PIMPLE
 _MOMENTUM_TRANSPORT = (
     _cabecera("momentumTransport.air", "dictionary", "constant")
     + """
-// Turbulencia k-omega SST (v0.2.0): resuelve la mezcla del penacho
+// Turbulencia k-omega SST (v0.3.0): resuelve la mezcla del penacho
 // que sube desde las manos hasta la zona de respiración.
 
 simulationType  RAS;
@@ -1107,8 +1139,9 @@ _FUNCTIONS = (
 def generar_decompose_par():
     """Genera el texto de system/decomposeParDict.
 
-    Descomposición scotch en 4 subdominios para correr en paralelo en
-    HAL (núcleos 8-11, sin estorbar a DistroRL ni al demo JAX-FEM).
+    Descomposición scotch en 6 subdominios para correr en paralelo en
+    HAL (núcleos 0-5, los 6 físicos; los núcleos 8-11 los ocupa el
+    coordinador de ventilador-ventana, al que no se estorba).
 
     Devuelve:
         Texto completo del archivo decomposeParDict.
@@ -1167,8 +1200,8 @@ def numero_celdas():
     """Calcula el número total de celdas de la malla.
 
     Devuelve:
-        Número entero de celdas: malla completa (40 × 32 × 48) menos
-        el bloque sólido de las manos (7 × 6 × 2) = 61.356.
+        Número entero de celdas: malla completa (40 × 38 × 66) menos
+        el bloque sólido de las manos (7 × 12 × 2) = 100.152.
     """
     total = (
         sum(CELDAS_X) * sum(CELDAS_Y) * sum(CELDAS_Z)

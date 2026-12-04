@@ -250,3 +250,185 @@ Pasan `test_series_cubren_el_ciclo_completo`,
 `test_pico_toalla_no_supera_el_orden_de_magnitud`,
 `test_cociente_final_al_menos_diez` y
 `test_series_necesarias_existen`.
+
+## 11. Modelo v0.3.0 (autorizado 2026-12-04 08:14 CST)
+
+Cambio de modelo mayor autorizado por Francisco con alcance exacto:
+chorro a VELOCIDAD REAL con malla fina local en el penacho. Cambios
+respecto a la v0.2.0 (§8), todos en `openfoam/generar_caso.py`:
+
+- **Chorro a 120 m/s** (antes 21,6 m/s): velocidad real en boquilla
+  de un secador de alta velocidad (los aparatos reales dan 100–
+  200 m/s; p. ej. Dyson Airblade ~190 m/s). Misma dirección que en
+  v0.2.0 (34° bajo la horizontal, (100, 0, −67) m/s): cambia la
+  velocidad, no la geometría. Las gotas del chorro nacen con esa
+  velocidad. El flujo de cantidad de movimiento del chorro es
+  (120/21,6)² ≈ 31× el de v0.2.0.
+- **Malla fina local en el penacho** (antes 0,05 m uniforme):
+  base de 0,05 m con refinamiento a **0,025 m** en la banda central
+  en y (0,65–0,95 m, 12 celdas) y en los tramos en z 0,90–1,10 m
+  (8 celdas) y 1,22–1,80 m (23 celdas, hasta la zona de respiración),
+  incluida la boca (1,10–1,22 m, 5 celdas de 0,024 m). blockMesh es
+  conforme, así que el refinamiento se hace con tramos completos que
+  se extienden por todo el baño en esa franja. **100.152 celdas**
+  (checkMesh OK, no ortogonalidad 0, alargamiento máx. 2,08).
+  La boca queda con 60 caras (12 × 5).
+- **Courant máximo 3,0** (antes 0,5): con el chorro a 120 m/s,
+  Co 0,5 daría dt ~1e-4 s y ~140.000 pasos (~16 h en HAL); Co 1,0
+  daría dt 1,8e-4 s y ~76.000 pasos (~7 h). PIMPLE es implícito y
+  admite Co > 1; el dt resultante (5,6e-4 s) resuelve las escalas
+  del flujo (tránsito del penacho ~0,1–0,5 s; renovación del baño
+  ~2 s) con ~1.000 pasos por escala, y las gotas se mueven menos de
+  una celda por paso en el penacho (30 m/s × 5,6e-4 s = 1,7 cm).
+  **Validado por piloto** (abajo): el campo de gas a Co 3,0
+  coincide con el de Co 1,0 a 0,5 s dentro del 5 %.
+- **6 subdominios** (antes 4) en los 6 núcleos físicos de HAL
+  (0–5, sin hiperhilos: MPI solo ve 6 huecos en 0–7 y con 8 rangos
+  daba error de asignación). El coordinador de ventilador-ventana
+  ocupa los núcleos 8–11; la corrida va con `nice -n 19`.
+- **Sin cambios en el agua ni en la inyección**: el total inyectado
+  sigue siendo 10⁶ gotas/s × 10 s = 10⁷ gotas ≈ 0,65 mL por secado
+  (chorro 1.000 parc/s × 500 + cono en manos 1.000 parc/s × 500,
+  Umag 3 m/s, cono 35°); la toalla sigue en 20.000 gotas/s. No se
+  infla `nParticle` ni se mueven las tolerancias. La v0.2.0 está
+  preservada en `openfoam/secador-v020/`, `openfoam/toalla-v020/` y
+  `openfoam/series-v020/` (ignorados por git).
+
+### 11.1 Pilotos (HAL, 2026-12-04 08:25–09:05 CST)
+
+Antes de la corrida completa se hicieron dos pilotos del secador
+(2,0 s simulados) para medir el coste y validar el paso de tiempo:
+
+- **Piloto Co 1,0** (hasta 0,5 s; detenido a propósito): dt
+  1,85e-4 s, ~0,33–0,76 s/paso. A 0,5 s: 1 parcela en la zona
+  (**3,1 gotas/L**); gas en la zona |U| media 6,51 m/s, U_z media
+  **−4,49 m/s** (descendente), U_x −3,40 m/s; encima de las manos
+  |U| media 62,37 m/s (máx. 110,18 m/s: el chorro es real).
+- **Piloto Co 3,0** (hasta 2,0 s, terminado limpio): dt 5,57e-4 s,
+  ~0,33–0,43 s/paso. Gotas en la zona: 6,2 gotas/L a 0,5 s, 21,9 a
+  1,0 s, 46,9 a 1,5 s y **75,0 a 2,0 s** (crece ~56 gotas/L/s a
+  2 s). Gas en la zona: a 0,5 s |U| 6,68 m/s, U_z −4,75 m/s;
+  a 1,0 s U_z −0,33 m/s; **a 1,5 s U_z +2,43 m/s (ascendente)**;
+  a 2,0 s |U| 3,67 m/s, U_z −0,22 m/s, U_x −3,21 m/s.
+
+**Validación de Co 3,0**: a 0,5 s el gas en la zona coincide entre
+Co 1,0 y Co 3,0 dentro del 5 % (|U| 6,51 vs 6,68 m/s; U_z −4,49 vs
+−4,75 m/s; U_x −3,40 vs −3,58 m/s) y las gotas están en el mismo
+orden (3,1 vs 6,2 gotas/L, 1 vs 2 parcelas: ruido estadístico a
+estos conteos tan bajos). Co 3,0 es válido para la corrida completa.
+
+**Lo que dicen los pilotos sobre el mecanismo**: el chorro real
+llena la zona ~8× más rápido que v0.2.0 a 2 s (75,0 vs 9,4
+gotas/L), pero el flujo en la zona es rápido (|U| 3,7–7,3 m/s) y
+oscila (U_z −4,75 → −0,33 → +2,43 → −0,22 m/s entre 0,5 y 2,0 s):
+la zona es una región de tránsito de la gran recirculación (el
+chorro pasa por encima de las manos, baja hasta el suelo a x≈1,7 m
+y vuelve por el techo), no un penacho ascendente estable. La
+extrapolación lineal del crecimiento a 2 s (~56 gotas/L/s) da
+~750 gotas/L a 14 s, del orden de v0.2.0 (815,6) y 13× por debajo
+del mínimo de tolerancia (9.750). El veredicto lo da la corrida
+completa (§12); el piloto no basta para cerrar el caso.
+
+**Columna concentrada (decisión)**: NO se aplica. Con el gas a
+60 m/s sobre las manos, las gotas siguen al gas: el cono solo fija
+las condiciones iniciales y su alcance balístico es ~0,12 m
+(3 m/s × 7,7 ms), así que estrecharlo o acelerarlo no cambia a
+dónde van las gotas. La columna solo serviría si el gas llevara un
+penacho concentrado a la zona, y el piloto muestra que no lo hace.
+Cambiar el ángulo del chorro para que choque de lleno con las
+manos sería un cambio de geometría fuera del alcance autorizado
+para v0.3.0; queda como propuesta para una versión posterior si
+Francisco lo autoriza.
+
+## 12. v0.3.0 — corrida completa y veredicto (2026-12-04)
+
+Corrida completa en HAL, 6 subdominios en los núcleos físicos 0–5,
+`nice -n 19` (los núcleos 8–11 los ocupaba el coordinador de
+ventilador-ventana, que terminó por su cuenta sin interferencias).
+Secador: 25.161 pasos, 14,000209 s simulados, ExecutionTime 8.494,8 s
+(~2,4 h). Toalla: 2.804 pasos, 13,999799 s, ExecutionTime 932,2 s
+(~16 min). Las cuatro salidas en `corridas.log` son `exit=0`
+(secador, reconstrucción del secador, toalla, reconstrucción de la
+toalla) y existe `CORRIDAS_TERMINADAS`.
+
+### Números medidos
+
+| Caso | Pico (gotas/L) | Tiempo del pico | Final a 14 s (gotas/L) |
+|---|---|---|---|
+| Secador | **343,8** | 10,00 s | **93,8** |
+| Toalla | 0,0 | — | 0,0 |
+
+Tolerancia del pico: [9.750, 39.000] gotas/L. **Veredicto: fuera de
+tolerancia, SIN vídeo.** El pico está 28× por debajo del mínimo
+(9.750 / 343,8 = 28,4) y 57× por debajo del reel (19.500).
+
+Comparación con v0.2.0: el pico es 2,37× **menor** (815,6 → 343,8) y
+el final 6,77× menor (634,4 → 93,8). **El chorro a velocidad real
+empeoró la calibración, no la mejoró.** La toalla sigue en 0,0, como
+en v0.1.0 y v0.2.0.
+
+La serie del secador (29 instantes, cada 0,5 s) no crece de forma
+monótona: oscila con periodo de ~1–2 s (75,0 → 65,6 → 109,4 → 156,3 →
+168,8 → 121,9 → 231,3 → 331,3 → 159,4 → 168,8 → 240,6 → 253,1 →
+268,8 → 159,4 → 259,4 → 250,0 → **343,8** → 275,0 → 209,4 → 193,8 →
+221,9 → 190,6 → 218,8 → 159,4 → 93,8 gotas/L). El pico cae justo al
+final de la inyección (10 s) y después decae. La extrapolación lineal
+del piloto (~56 gotas/L/s a 2 s → ~750 gotas/L a 14 s) era errónea:
+el crecimiento se satura (la zona llega a un cuasi-estacionario donde
+entra lo mismo que sale) y decae cuando cesa la inyección.
+
+### Causa raíz medida
+
+El chorro real mueve mucho más aire por la zona de respiración, y
+eso la vacía en lugar de llenarla:
+
+- Gas en la zona a 10 s (pico): |U| media **4,75 m/s** (máx. 9,15),
+  U_z media **−2,67 m/s** (descendente), U_x +0,74 m/s. A 14 s:
+  |U| 4,84 m/s, U_z −2,72 m/s. En v0.2.0 la zona tenía |U| media
+  1,22 m/s y U_z +0,37 m/s (ascendente).
+- Corredor del penacho a 10 s: |U| media 18,86 m/s (máx. 125,68),
+  U_z −9,73 m/s, U_x +11,48 m/s. Encima de las manos: |U| media
+  62,77 m/s (máx. 110,26), U_z −27,88 m/s, U_x +40,35 m/s: el chorro
+  pasa por encima de las manos y baja en diagonal hacia el suelo.
+- Tiempo de residencia en la zona: ~0,5 m / 4,8 m/s ≈ **0,1 s**
+  (v0.2.0: ~0,4 s). La zona es una región de tránsito de la gran
+  recirculación, no un penacho que se acumule.
+- Centro de masa de las gotas (ponderado por nParticle): z = 0,84 m
+  a 2 s, 1,02 m a 10 s, 1,04 m a 14 s. El chorro SÍ levanta las gotas
+  más que en v0.2.0 (0,77 m), pero las reparte por todo el cuarto:
+  en el pico la zona guarda 55.000 gotas, el **0,55 %** de las 10⁷
+  inyectadas (v0.2.0: 1,3 %).
+
+El mecanismo es inverso al esperado: más velocidad de chorro →
+recirculación más rápida por la zona → menor tiempo de residencia →
+menor concentración. Cerrar la brecha hasta 9.750 gotas/L exigiría
+28× más gotas en la zona, es decir ~18 mL por secado, imposible con
+la película de agua de unas manos (~1 mL). El modelo, tal como está
+planteado (misma geometría, mismo total de agua), no puede reproducir
+el reel: el aerosol del reel no cabe en 1 mL con esta geometría.
+
+### Comprobaciones
+
+- El valor a 2,0 s (75,0 gotas/L) coincide exactamente con el del
+  piloto Co 3,0 medido con la herramienta de diagnóstico (§11).
+- El postprocesado se corrió dos veces (la segunda tras corregir el
+  orden de los instantes en el NPZ, ver abajo) y dio los mismos
+  números: pico 343,8 a 10,00 s, final 93,8.
+- **Error corregido en `postprocesar.py`**: las claves `p<i>`/`n<i>`
+  del NPZ se numeraban en el orden de `glob` (lexicográfico), no en
+  el cronológico (`cloud_17972.vtk` va antes que `cloud_1798.vtk`),
+  mientras que `tiempos` sí se ordenaba. El render leía `p<i>` con
+  `tiempos[i]` y habría dibujado la nube en instantes equivocados.
+  Se ordenan los archivos por tiempo simulado antes del bucle y se
+  regeneró el NPZ; verificación: a 10 s el NPZ escalado da 59.020
+  gotas en zona frente a 55.000 del CSV (107 %, ruido de submuestra)
+  y a 14 s da 15.000 exactas (100 %, sin submuestra). El CSV y
+  `resumen.json` no se vieron afectados (se calculan directamente
+  de los VTK, ordenados por tiempo).
+
+### Propuestas para una versión posterior (sin autorizar)
+
+Cambiar el ángulo del chorro para que choque de lleno con las manos
+(cambio de geometría, fuera del alcance de v0.3.0) o reducir la
+recirculación que barre la zona. Cualquiera de las dos es un cambio
+de modelo mayor y queda pendiente de la decisión de Francisco.

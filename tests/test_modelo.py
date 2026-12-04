@@ -1,0 +1,159 @@
+"""Tests del modelo v0.3.0 de secador-vs-toalla.
+
+Verifican las decisiones de modelo que la v0.3.0 no debe romper:
+el chorro va a velocidad real (>100 m/s), el total de agua inyectada
+sigue atado a la película de unas manos mojadas (~1 mL por secado,
+sin inflar nParticle) y la malla fina local está en el penacho
+(0,025 m). Son guardas contra falsear el veredicto: si alguno de
+estos números cambia, la calibración ya no es comparable con v0.2.0.
+"""
+import math
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "openfoam"))
+
+import generar_caso
+import postprocesar
+
+#: Velocidad mínima del chorro del secador (m/s): velocidad real.
+MIN_VELOCIDAD_CHORRO = 100.0
+#: Agua máxima por secado (mL): película de unas manos mojadas (~1 mL).
+MAX_AGUA_ML = 1.0
+#: Agua mínima por secado (mL): el modelo debe inyectar agua de verdad.
+MIN_AGUA_ML = 0.1
+#: Diámetro medio de gota (m) de la distribución normal.
+DIAMETRO_MEDIO_M = 50e-6
+#: Celdas de la malla v0.3.0 (40 x 38 x 66 menos las manos).
+CELDAS_V030 = 100152
+
+
+def _modulo(vector):
+    """Devuelve el módulo de un vector (m/s)."""
+    return math.sqrt(sum(c * c for c in vector))
+
+
+def _agua_ml_por_secado(parametros):
+    """Calcula el agua inyectada en un secado (mL).
+
+    Parámetros:
+        parametros: diccionario del caso en generar_caso.CASOS.
+
+    Devuelve:
+        Mililitros de agua: gotas totales (parcelas/s x gotas/parcela
+        x duración, sumando chorro y cono) por el volumen de una gota
+        de 50 µm de diámetro.
+    """
+    volumen_gota_m3 = 4.0 / 3.0 * math.pi * (DIAMETRO_MEDIO_M / 2.0) ** 3
+    gotas = 0.0
+    if parametros["parcelas_por_segundo"]:
+        gotas += (
+            parametros["parcelas_por_segundo"]
+            * parametros["n_particula"]
+            * parametros["duracion_inyeccion"]
+        )
+    gotas += (
+        parametros["pps_manos"]
+        * parametros["n_particula_manos"]
+        * parametros["duracion_inyeccion"]
+    )
+    return gotas * volumen_gota_m3 * 1e6
+
+
+def test_chorro_secador_a_velocidad_real():
+    """El chorro del secador supera los 100 m/s (v0.3.0)."""
+    velocidad = _modulo(generar_caso.CASOS["secador"]["u_chorro"])
+    assert velocidad > MIN_VELOCIDAD_CHORRO, (
+        "chorro del secador %.1f m/s, debe superar %.0f m/s"
+        % (velocidad, MIN_VELOCIDAD_CHORRO)
+    )
+    # Las gotas del chorro nacen con la velocidad del aire.
+    assert generar_caso.CASOS["secador"]["u_inyeccion"] == (
+        generar_caso.CASOS["secador"]["u_chorro"]
+    )
+
+
+def test_agua_inyectada_sin_inventar():
+    """El agua inyectada sigue siendo ~0,65 mL por secado."""
+    agua = _agua_ml_por_secado(generar_caso.CASOS["secador"])
+    assert MIN_AGUA_ML < agua < MAX_AGUA_ML, (
+        "agua del secador %.3f mL fuera de [%.1f, %.1f] mL" % (agua, MIN_AGUA_ML, MAX_AGUA_ML)
+    )
+    # El total no cambió respecto a v0.2.0 (10^7 gotas por secado).
+    assert abs(agua - 0.654) < 0.01, "agua del secador %.3f mL, debe ser 0,654 mL" % agua
+
+
+def test_malla_fina_local_en_el_penacho():
+    """La malla tiene 100.152 celdas con 0,025 m en el penacho."""
+    assert generar_caso.numero_celdas() == CELDAS_V030
+    # Banda central en y (0,65-0,95 m) a 0,025 m: 12 celdas en 0,30 m.
+    assert generar_caso.CELDAS_Y[1] == 12
+    # Tramos en z del penacho a 0,025 m: 0,90-1,10 m (8) y 1,22-1,80 m (23).
+    assert generar_caso.CELDAS_Z[2] == 8
+    assert generar_caso.CELDAS_Z[4] == 23
+    # La boca (1,10-1,22 m) queda con 5 celdas (0,024 m).
+    assert generar_caso.CELDAS_Z[3] == 5
+
+
+def test_toalla_sin_chorro():
+    """La toalla sigue sin chorro de aire ni inyección en la boca."""
+    assert generar_caso.CASOS["toalla"]["u_inyeccion"] is None
+    assert generar_caso.CASOS["toalla"]["parcelas_por_segundo"] == 0
+
+
+def test_npz_alinea_instantes_con_tiempos():
+    """El NPZ alinea p<i>/n<i> con tiempos[i] (orden cronológico).
+
+    Los archivos cloud_<paso>.vtk no ordenan cronológicamente con
+    glob (p. ej. cloud_17972.vtk va antes que cloud_1798.vtk), así que
+    sin ordenar por tiempo simulado las claves p<i>/n<i> del NPZ no
+    corresponden a tiempos[i] y el render dibuja la nube en instantes
+    equivocados (error corregido en postprocesar.py, v0.3.0). La
+    comprobación es doble: en el instante final (14 s) no hay
+    submuestra (3.306 parcelas < 6.000), así que las gotas en zona
+    del NPZ deben coincidir exactamente con las del CSV; en el pico
+    (10 s) hay submuestra, así que se exige una banda ancha alrededor
+    del valor determinista (41.500 gotas) que un instante equivocado
+    no cumple (el desalineado daba 12.000).
+    """
+    import numpy as np
+
+    from conftest import SERIES
+
+    datos = np.load(os.path.join(SERIES, "posiciones_secador.npz"))
+    tiempos = datos["tiempos"]
+    assert len(tiempos) == 29, "el NPZ debe tener 29 instantes"
+    assert np.all(np.diff(tiempos) > 0), "tiempos del NPZ no crecientes"
+    serie = np.genfromtxt(
+        os.path.join(SERIES, "secador.csv"),
+        delimiter=",",
+        names=True,
+    )
+    gotas_csv = {
+        float(t): float(g)
+        for t, g in zip(serie["t_s"], serie["gotas_zona"])
+    }
+
+    def gotas_en_zona_npz(indice):
+        """Cuenta las gotas en zona del instante i del NPZ."""
+        puntos = datos["p%d" % indice]
+        n_particula = datos["n%d" % indice]
+        return postprocesar.concentracion_en_zona(puntos, n_particula)[1]
+
+    # Instante final (14 s): sin submuestra, coincidencia exacta.
+    indice_final = int(np.argmin(np.abs(tiempos - 14.0)))
+    assert abs(tiempos[indice_final] - 14.0) < 0.01
+    esperado_final = gotas_csv[
+        min(gotas_csv, key=lambda t: abs(t - 14.0))
+    ]
+    assert abs(gotas_en_zona_npz(indice_final) - esperado_final) < 1.0, (
+        "NPZ final %.0f gotas en zona, CSV %.0f"
+        % (gotas_en_zona_npz(indice_final), esperado_final)
+    )
+    # Pico (10 s): con submuestra, banda ancha alrededor de 41.500.
+    indice_pico = int(np.argmin(np.abs(tiempos - 10.0)))
+    assert abs(tiempos[indice_pico] - 10.0) < 0.01
+    gotas_pico = gotas_en_zona_npz(indice_pico)
+    assert 25000.0 < gotas_pico < 55000.0, (
+        "NPZ pico %.0f gotas en zona, fuera de [25.000, 55.000]" % gotas_pico
+    )

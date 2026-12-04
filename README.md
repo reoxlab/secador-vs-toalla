@@ -7,20 +7,36 @@ respiración, en gotas por litro. **Modelado con OpenFOAM** (v14,
 
 ## Estado (2026-12-04)
 
-**Posproceso terminado, calibración fuera de tolerancia, sin vídeo.**
+**v0.3.0 terminada: fuera de tolerancia, SIN vídeo.** Secador pico
+**343,8 gotas/L** a 10,00 s, final 93,8; toalla 0,0. El chorro a
+velocidad real empeoró la calibración (v0.2.0: 815,6): la
+recirculación barre la zona a 4,8 m/s y las gotas no se acumulan.
+Ver `docs/modelo.md` §11–§12.
 
-- Corridas OpenFOAM 14 terminadas limpias en HAL (`secador` y `toalla`,
-  14 s, malla de 7.680 celdas).
-- Números medidos (`openfoam/series/resumen.json`): secador pico
-  **37,5 gotas/L** (ref. 19.500), final **12,5** (ref. 16.500); toalla
-  **0,0** (ref. 875 / 440). Cociente no medible (división por cero).
-- Causa: el chorro descendente, sin manos que lo interrumpan, deposita
-  el 96 % de las gotas en el suelo; el gas es laminar y no las vuelve a
-  subir. Ver `docs/modelo.md` §6–§8.
-- Tests: 4 passed, 7 failed. No se infló la escala ni se movieron las
-  tolerancias: la discrepancia es del modelo, no del reel.
-- Pendiente de autorización: re-simular (v0.2.0) con manos como
-  obstáculo + inyección en las manos y/o malla más fina y turbulencia.
+- v0.1.0: secador pico 37,5 gotas/L, final 12,5; toalla 0,0. El chorro
+  descendente, sin manos, depositaba el 96 % de las gotas en el suelo.
+  Ver `docs/modelo.md` §6–§8.
+- v0.2.0: manos como obstáculo + malla 0,05 m + k-ω SST. Secador pico
+  **815,6 gotas/L** a 13,5 s, final 634,4; toalla 0,0. Mejora 21,7×
+  pero 12× por debajo del mínimo de tolerancia (9.750): fuera de
+  tolerancia, sin vídeo. Ver `docs/modelo.md` §7.1 y §10.
+- v0.3.0 (autorizada 2026-12-04 08:14 CST): chorro a **120 m/s**
+  (velocidad real), malla **100.152 celdas** (0,025 m en el penacho),
+  Courant máximo 3,0 (validado por piloto), 6 subdominios en HAL,
+  ~2,4 h de corrida. Mismo total de agua (0,65 mL por secado): no se
+  infla `nParticle` ni se mueven las tolerancias. Resultado: pico
+  343,8 gotas/L a 10,00 s, final 93,8; 28× por debajo del mínimo de
+  tolerancia (9.750). Causa raíz: la zona es una región de tránsito
+  (|U| media 4,75 m/s, U_z −2,67 m/s), tiempo de residencia ~0,1 s.
+  Se corrigió un error de orden de instantes en el NPZ de
+  `postprocesar.py` (ver `docs/modelo.md` §12).
+  Ver `docs/modelo.md` §11–§12.
+- Tests: 9 passed, 7 failed (v0.3.0). Pasan las 5 guardas del modelo
+  (`tests/test_modelo.py`: chorro > 100 m/s, agua 0,654 mL, malla
+  100.152 celdas, toalla sin chorro, alineación del NPZ) y 4 de
+  calibración/vídeo. Fallan, como corresponde al veredicto, el pico
+  del secador (343,8 fuera de [9.750, 39.000]), los valores finales
+  (93,8 < 1.650) y los 5 de vídeo (no hay vídeo).
 
 ## Estructura
 
