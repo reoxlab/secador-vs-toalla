@@ -7,3 +7,4 @@ openfoam/series-v010/
 render/frames/
 __pycache__/
 *.pyc
+graphify-out/
