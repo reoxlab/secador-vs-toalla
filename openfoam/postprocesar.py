@@ -77,7 +77,7 @@ def convertir_a_vtk(directorio_caso):
     # foamToVTK necesita el entorno de OpenFOAM cargado.
     comando = (
         "source /opt/openfoam14/etc/bashrc && "
-        "cd %s && nice -n 10 foamToVTK -ascii > log.foamToVTK 2>&1"
+        "cd %s && nice -n 19 taskset -c 8-11 foamToVTK -ascii > log.foamToVTK 2>&1"
         % directorio_caso
     )
     subprocess.run(["bash", "-c", comando], check=True, env=entorno)

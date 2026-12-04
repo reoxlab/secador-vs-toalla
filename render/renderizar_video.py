@@ -197,6 +197,26 @@ def _dibujar_baño_lateral(ax, nombre):
     )
     # Suelo.
     ax.plot([0, 2.0], [0.02, 0.02], color="#333333", linewidth=2)
+    # Manos bajo la boca (v0.2.0): el obstáculo que desvía el chorro.
+    ax.add_patch(
+        plt.Rectangle(
+            (0.0, 0.80),
+            0.35,
+            0.10,
+            facecolor="#E8B88A",
+            edgecolor="#333333",
+            linewidth=1.5,
+        )
+    )
+    ax.text(
+        0.175,
+        0.85,
+        "MANOS",
+        ha="center",
+        va="center",
+        fontsize=7,
+        color="#222222",
+    )
     if nombre == "secador":
         # Secador de chorro plateado en la pared.
         ax.add_patch(
@@ -460,7 +480,7 @@ def dibujar_fotograma_simulacion(
     ax_cred.text(
         0.5,
         0.5,
-        "Modelado con OpenFOAM  ·  Simulación propia, malla gruesa, baño de 2,0 × 1,6 × 2,4 m",
+        "Modelado con OpenFOAM  ·  Simulación propia, malla de 0,05 m, baño de 2,0 × 1,6 × 2,4 m",
         ha="center",
         va="center",
         fontsize=11,
