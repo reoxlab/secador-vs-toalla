@@ -1,0 +1,21 @@
+{
+  "secador": {
+    "caso": "secador",
+    "instantes": 29,
+    "pico_gotas_L": 37.5,
+    "t_pico_s": 1.499687,
+    "final_gotas_L": 12.5,
+    "t_final_s": 13.999634
+  },
+  "toalla": {
+    "caso": "toalla",
+    "instantes": 29,
+    "pico_gotas_L": 0.0,
+    "t_pico_s": 0.0,
+    "final_gotas_L": 0.0,
+    "t_final_s": 13.999799
+  },
+  "cociente_final": Infinity,
+  "cociente_pico": Infinity,
+  "volumen_zona_L": 160.0
+}

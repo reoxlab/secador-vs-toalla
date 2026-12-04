@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "/home/rixuko/secador-vs-toalla/openfoam/postprocesar.py", line 300, in <module>
+    sys.exit(main(sys.argv))
+             ~~~~^^^^^^^^^^
+  File "/home/rixuko/secador-vs-toalla/openfoam/postprocesar.py", line 269, in main
+    resumenes[nombre] = procesar_caso(raiz, nombre)
+                        ~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/home/rixuko/secador-vs-toalla/openfoam/postprocesar.py", line 192, in procesar_caso
+    raise RuntimeError("sin archivos VTK de nube en %s" % directorio_caso)
+RuntimeError: sin archivos VTK de nube en openfoam/secador

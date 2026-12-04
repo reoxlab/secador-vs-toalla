@@ -1,0 +1,6 @@
+# Datos generados (se regeneran con los scripts)
+openfoam/secador/
+openfoam/toalla/
+render/frames/
+__pycache__/
+*.pyc
