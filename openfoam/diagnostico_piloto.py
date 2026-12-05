@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Diagnóstico de un piloto del secador (secador-vs-toalla v0.5.0).
+"""Diagnóstico de un piloto del secador (secador-vs-toalla v0.6.0).
 
 Mide, en el último instante escrito de un caso piloto (2 s simulados),
-el gas y las gotas en la zona de respiración:
+el gas y las gotas en la zona de respiración y en la sonda del
+penacho (v0.6.0, 25,2 L entre la boca y las manos):
 
 - Gas: media de |U|, de U_z y de U_x, y máximo de |U|, sobre las celdas
   cuyo centro cae en la zona (leído del VTK del campo interno que
@@ -210,6 +211,9 @@ def diagnosticar(directorio_caso, angulo_grados=None, etiqueta=None):
     parcelas, gotas, concentracion = postprocesar.concentracion_en_zona(
         puntos, n_particula
     )
+    parcelas_s, gotas_s, concentracion_s = (
+        postprocesar.concentracion_en_sonda(puntos, n_particula)
+    )
     # Distribución vertical de TODAS las gotas en el aire (v0.5.0):
     # centro de masa en z y fracción por encima de 1,4 m, ponderados
     # por nParticle. Con miles de parcelas, estas dos medidas tienen
@@ -231,6 +235,9 @@ def diagnosticar(directorio_caso, angulo_grados=None, etiqueta=None):
     resultado["parcelas_zona"] = parcelas
     resultado["gotas_zona"] = gotas
     resultado["concentracion_gotas_L"] = concentracion
+    resultado["parcelas_sonda"] = parcelas_s
+    resultado["gotas_sonda"] = gotas_s
+    resultado["concentracion_sonda_gotas_L"] = concentracion_s
     resultado["parcelas_totales"] = int(len(puntos))
     resultado["gotas_totales"] = gotas_totales
     resultado["com_z_m"] = com_z

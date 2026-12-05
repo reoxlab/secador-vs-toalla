@@ -727,3 +727,164 @@ chorro más lento (el reel usa el chorro real a 120 m/s). Antes de
 otra corrida larga, conviene que Francisco decida entre la sonda
 pequeña y cerrar el proyecto como refutación honesta del número del
 reel en 160 L.
+
+## 16. Modelo v0.6.0 (autorizado 2026-12-05 08:19 CST)
+
+Cambio de modelo autorizado por Francisco con alcance exacto: **medir
+también en pequeño** — una sonda de ~25 L en el penacho, ADEMÁS de la
+zona de respiración de 160 L que ya se mide. El modelo (malla, chorro,
+salida, agua) es **idéntico al de la v0.5.0**: el cambio es solo de
+medición, no de física. Pregunta a responder (§15.2, §15.5): ¿la sonda
+pequeña alcanza valores del orden del reel (miles de gotas/L)? Si sí,
+el número del reel se explica por medir en pequeño; si no, la
+refutación se refuerza: ni en 160 L ni en 25 L el modelo llega a
+miles.
+
+### 16.1 Diseño de la sonda del penacho
+
+- **Caja: x 0,05–0,35 m, y 0,65–0,95 m, z 0,90–1,18 m** → 0,30 ×
+  0,30 × 0,28 = 0,0252 m³ = **25,2 L** (ver §15.2: una caja de
+  ~30×30×30 cm alrededor del penacho son 27 L).
+- **Toda en aire libre.** z ≥ 0,90 m es la cara superior de las manos
+  (bloque sólido x 0–0,35 m, y 0,65–0,95 m, z 0,80–0,90 m); x ≥
+  0,05 m evita el parche del chorro en la pared; y es la banda del
+  aparato (0,65–0,95 m). El volumen geométrico es el volumen de aire
+  libre, así que la concentración no se infla por contar volumen
+  sólido.
+- **El eje del chorro la cruza en diagonal.** Sale del centro de la
+  boca (x = 0, z = 1,16 m) a 40° bajo la horizontal: entra en la caja
+  por x = 0,05 m a z = 1,118 m y sale por el fondo (z = 0,90 m) en
+  x = 0,31 m. La caja abraza el chorro entre la boca y las manos,
+  donde mediría un sensor pegado a las manos o al penacho.
+- **Ruido por parcela.** Una parcela del secador son 500 gotas →
+  19,8 gotas/L por parcela en la sonda (contra 3,125 en la zona de
+  160 L); la toalla, 50 gotas → 1,98 gotas/L por parcela. El conteo en
+  la sonda es más grueso por parcela, pero el penacho es denso y hay
+  más parcelas que en la zona.
+- **Qué necesitaría la sonda para entrar en tolerancia.** 9.750
+  gotas/L × 25,2 L = 245.700 gotas a la vez = **2,46 % de las 10⁷
+  inyectadas**. Es físicamente posible en principio (el penacho
+  concentra), a diferencia de la zona de 160 L, que necesitaría el
+  15,6 %. El techo de mezcla uniforme (1.302 gotas/L, §15.1) es el
+  promedio del baño; la sonda necesita 7,5× ese promedio, solo
+  posible si el penacho concentra ahí. Esa es exactamente la hipótesis
+  que se mide.
+- **Implementación.** `postprocesar.py` generaliza
+  `concentracion_en_zona` a `concentracion_en_caja` (caja y volumen
+  como parámetros) y añade `concentracion_en_sonda`; `procesar_caso`
+  escribe `series/sonda_<caso>.csv` y el resumen con
+  `pico_sonda_gotas_L`, `t_pico_sonda_s` y `final_sonda_gotas_L`;
+  `diagnostico_piloto.py` mide también la sonda. Tests nuevos:
+  `test_modelo.py` (volumen 25,2 L, aire libre, cruce del eje del
+  chorro, modelo sin cambios) y `test_calibracion.py` (serie de la
+  sonda, pico en tolerancia, sonda más densa que la zona).
+
+### 16.2 Piloto de la sonda (2 s, 2026-12-05 08:24–08:46 CST, HAL)
+
+Secador solo, salida reducida, 40°, 120 m/s, Co 3,0, 6 subdominios,
+núcleos 0–5, `nice -n 19`. Guion nuevo
+`openfoam/correr_piloto_sonda.sh`; resultado en
+`openfoam/pilotos/resultados_piloto_sonda.jsonl` (run `exit=0`,
+reconstruct `exit=0`).
+
+| Métrica a 2 s | Zona (160 L) | Sonda (25,2 L) |
+|---|---|---|
+| Parcelas | 5 | 13 |
+| Gotas | 2.500 | 6.500 |
+| Concentración (gotas/L) | 15,625 | **257,9** |
+
+- Gas en zona: U media 6,71 m/s, U_z +0,218 m/s, U_x −4,64 m/s,
+  U máx 16,75 m/s — reproduce el piloto v0.5.0 de salida reducida
+  casi exacto (6,71, +0,218, −4,64): el modelo no cambió, como debe
+  ser.
+- Totales en el aire: 2.936 parcelas (1.468.000 gotas), COM z
+  1,338 m, fracción z > 1,4 m 0,508 — idénticos al piloto v0.5.0.
+
+**Veredicto del piloto: la sonda mide 16,5× más densa que la zona a
+2 s (257,9 contra 15,6 gotas/L), pero sigue 38× por debajo del mínimo
+de la tolerancia (9.750) y 76× por debajo del reel (19.500).** A 2 s
+la inyección lleva solo 2 s de 10 s; el balance cuasi-estacionario a
+6–14 s puede ser mayor (en v0.4.0/v0.5.0 el pico en zona fue ~4–5× el
+valor a 2 s), así que el piloto no cierra la pregunta: se corrió la
+completa.
+
+### 16.3 Corrida completa v0.6.0 (2026-12-05 08:46–12:16 CST, HAL)
+
+Secador 08:46–~11:59 (ExecutionTime 11.483 s ≈ 3,19 h; más lenta que
+la v0.5.0, 2,62 h, porque HAL compartía 4 núcleos con el
+cilindro-reynolds-openfoam) + toalla ~16,5 min (990 s), 6 subdominios,
+núcleos 0–5, `nice -n 19`, Co máx 3,0, 14 s simulados, 29 instantes,
+`exit=0` y reconstrucción `exit=0` en ambos casos. Casos preservados
+de v0.5.0 en `secador-v050/`, `toalla-v050/` y `series-v050/`
+(ignorados por git).
+
+| Caso | Zona pico (gotas/L) | Zona final | Sonda pico (gotas/L) | Sonda final | Sonda en aire pico | Sonda en aire final |
+|---|---|---|---|---|---|---|
+| Secador | **65,625** a 10,50 s | 21,875 | **476,2** a 9,00 s | 99,2 | **377,0** a 9,00 s | 99,2 |
+| Toalla | 0,0 | 0,0 | 7.757,9 a 10,00 s | 7.696,4 | 543,7 a 1,00 s | 0,0 |
+
+**Veredicto: FUERA DE TOLERANCIA, SIN VÍDEO.** La sonda del secador
+llega a 476,2 gotas/L (377,0 solo en el aire), 20,5× por debajo del
+mínimo de la tolerancia (9.750 / 476,2) y 41× por debajo del reel
+(19.500); en el aire, 25,9× y 51,7×. **La sonda pequeña NO alcanza el
+orden del reel: la refutación se refuerza — ni en 160 L ni en 25 L
+el modelo llega a miles.**
+
+- **La zona es idéntica a v0.4.0/v0.5.0** (65,625 a 10,50 s, final
+  21,875): el modelo no cambió, como exige el diseño (§16.1). La
+  sonda es la única medición nueva.
+- **La sonda sí es más densa que la zona** (476,2 contra 65,6: 7,3×;
+  en el piloto a 2 s era 16,5×), pero el techo de mezcla uniforme
+  (1.302 gotas/L, §15.1) ya está 7,5× por debajo del mínimo: la sonda
+  llega solo al 37 % de ese techo (476,2 / 1.302). El penacho
+  concentra sobre la zona, pero el chorro barre las gotas fuera del
+  baño tan rápido (renovación cada 1,78 s) que ni el penacho
+  acumula: en la sonda el secador tiene solo 12–24 parcelas a la vez
+  (residencia ~0,01–0,1 s) y el pico cae en cuanto termina la
+  inyección (de 476,2 a 9,0 s a 119,0 a 10,5 s y 99,2 a 14 s).
+- **El orden del reel tampoco se reproduce.** En el aire, los picos
+  son secador 377,0 y toalla 543,7: la toalla llega (brevemente) MÁS
+  alta, no 22× más baja como en el reel; y al final del ciclo la
+  sonda en aire marca secador 99,2 contra toalla 0,0. El número crudo
+  de la toalla (7.757,9) no es aerosol: es el artefacto de §16.4.
+- Tests v0.6.0: **16 passed / 8 failed**. Fallan, como corresponde,
+  el pico del secador en zona, el valor final y el pico de la sonda
+  en tolerancia (los tres veredictos), y los 5 de vídeo (no hay
+  vídeo). Pasan los 10 de modelo (incluidos los 3 nuevos de la
+  sonda), la serie de la sonda, la sonda más densa que la zona y el
+  resto de calibración.
+
+### 16.4 Artefacto de la sonda en la toalla: gotas sobre las manos
+
+El número crudo de la sonda en la toalla (7.757,9 gotas/L) **no es
+aerosol en el aire**: son gotas reposando sobre las manos. La sonda
+empieza en z = 0,90 m, justo la cara superior de las manos, y las
+gotas de la toalla caen esos pocos centímetros y se quedan pegadas
+ahí (interacción de la nube con el parche `manos`).
+
+- En el pico (10,00 s): 3.910 parcelas en la sonda, 195.500 gotas,
+  de las que **185.200 (94,7 %) están a z ≤ 0,905 m**; solo 10.300
+  están en el aire (408,7 gotas/L). En el final (14,00 s): las
+  **193.950 gotas están todas a z = 0,900 m exacto** (z media 0,900
+  m); en el aire, 0,0 gotas/L.
+- La serie cruda sube casi lineal (+~397 gotas/L cada 0,5 s) hasta
+  7.757,9 a 10 s y se queda plana ~7.700 hasta 14 s: acumulación
+  pura, sin salida. Las 195.500 gotas en la sonda son el 97,8 % de
+  las 200.000 que inyecta la toalla en todo el ciclo. Ninguna llega
+  a la zona de respiración (0,0).
+- En el secador el artefacto es menor: en su pico (9,00 s) solo
+  ~1.500 de 12.000 gotas están pegadas (12,5 %); el resto está en
+  el aire porque el chorro las arrastra.
+- **Corrección: serie en el aire.** `serie_sonda_aire.py` recalcula
+  la sonda desde los VTK completos (sin la submuestra del NPZ)
+  contando solo z > 0,905 m, y escribe
+  `series/sonda_aire_<caso>.csv`: secador pico 377,0 a 9,00 s,
+  final 99,2; toalla pico 543,7 a 1,00 s (el primer soplo, antes de
+  asentarse), final 0,0. Esos son los números comparables con el
+  aerosol del reel. La verificación está en
+  `verificar_sonda_toalla.py` (desglose por instante desde el NPZ).
+- **Lección de diseño:** el suelo de una sonda no debe coincidir
+  con una superficie sólida. Si la pregunta se revisita, la sonda
+  debe flotar entera en el aire (p. ej. z 1,00–1,28 m) o el análisis
+  debe excluir las parcelas reposando, como se hace aquí con la
+  serie en el aire.

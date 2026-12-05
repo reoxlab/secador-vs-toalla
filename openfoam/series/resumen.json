@@ -5,7 +5,10 @@
     "pico_gotas_L": 65.625,
     "t_pico_s": 10.500209,
     "final_gotas_L": 21.875,
-    "t_final_s": 14.000157
+    "t_final_s": 14.000157,
+    "pico_sonda_gotas_L": 476.1904761904762,
+    "t_pico_sonda_s": 8.999916,
+    "final_sonda_gotas_L": 99.2063492063492
   },
   "toalla": {
     "caso": "toalla",
@@ -13,9 +16,13 @@
     "pico_gotas_L": 0.0,
     "t_pico_s": 0.0,
     "final_gotas_L": 0.0,
-    "t_final_s": 13.999799
+    "t_final_s": 13.999799,
+    "pico_sonda_gotas_L": 7757.936507936508,
+    "t_pico_sonda_s": 9.999799,
+    "final_sonda_gotas_L": 7696.428571428572
   },
   "cociente_final": Infinity,
   "cociente_pico": Infinity,
-  "volumen_zona_L": 160.0
+  "volumen_zona_L": 160.0,
+  "volumen_sonda_L": 25.2
 }

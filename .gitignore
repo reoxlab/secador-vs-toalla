@@ -20,3 +20,8 @@ openfoam/secador-v040/
 openfoam/toalla-v040/
 openfoam/series-v040/
 openfoam/correr_piloto_salida.out
+openfoam/secador-v050/
+openfoam/toalla-v050/
+openfoam/series-v050/
+openfoam/correr_piloto_sonda.out
+openfoam/postprocesar-v060.log

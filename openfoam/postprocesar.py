@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Posproceso de los casos secador-vs-toalla.
+"""Posproceso de los casos secador-vs-toalla (v0.6.0).
 
 Lee las posiciones lagrangianas de cada tiempo escrito (vía
 ``foamToVTK -ascii``), cuenta las gotas dentro de la zona de
-respiración y escribe las series temporales de concentración
-(gotas por litro) en ``series/``.
+respiración y dentro de la sonda del penacho, y escribe las series
+temporales de concentración (gotas por litro) en ``series/``.
 
 Zona de respiración (caja donde respira la persona frente al aparato):
 x 0,5-1,3 m, y 0,55-1,05 m, z 1,4-1,8 m. Volumen: 0,16 m³ = 160 L.
-La concentración es la suma de ``nParticle`` de las parcelas dentro de
-la caja dividida por ese volumen en litros.
+Sonda del penacho (v0.6.0, ver docs/modelo.md §15.6): caja de
+25,2 L entre la boca del secador y las manos, x 0,05-0,35 m,
+y 0,65-0,95 m, z 0,90-1,18 m, atravesada en diagonal por el eje del
+chorro. La concentración es la suma de ``nParticle`` de las parcelas
+dentro de cada caja dividida por su volumen en litros.
 
 Uso:
     python3 postprocesar.py [directorio_raiz]
@@ -34,6 +37,17 @@ import numpy as np
 ZONA_RESPIRACION = ((0.5, 1.3), (0.55, 1.05), (1.4, 1.8))
 #: Volumen de la zona de respiración en litros.
 VOLUMEN_ZONA_LITROS = 160.0
+#: Límites de la caja de la sonda del penacho en x, y, z (m).
+#: Caja de 0,30 x 0,30 x 0,28 m = 25,2 L, toda en aire libre: por
+#: encima de las manos (z >= 0,90 m, su cara superior), en la banda
+#: en y del aparato (0,65-0,95 m) y pegada a la pared del chorro
+#: (x >= 0,05 m, sin tocar el parche). El eje del chorro sale del
+#: centro de la boca (x = 0, z = 1,16 m) a 40° bajo la horizontal y
+#: cruza la caja en diagonal: entra por x = 0,05 m a z = 1,118 m y
+#: sale por el fondo (z = 0,90 m) en x = 0,31 m. Ver §15.6.
+SONDA_PENACHO = ((0.05, 0.35), (0.65, 0.95), (0.90, 1.18))
+#: Volumen de la sonda del penacho en litros.
+VOLUMEN_SONDA_LITROS = 25.2
 #: Máximo de puntos guardados por instante para el renderizado.
 MAX_PUNTOS_RENDER = 6000
 
@@ -45,6 +59,16 @@ def volumen_zona_litros():
         Volumen en litros (0,16 m³ = 160 L).
     """
     (x0, x1), (y0, y1), (z0, z1) = ZONA_RESPIRACION
+    return (x1 - x0) * (y1 - y0) * (z1 - z0) * 1000.0
+
+
+def volumen_sonda_litros():
+    """Calcula el volumen de la sonda del penacho en litros.
+
+    Devuelve:
+        Volumen en litros (0,0252 m³ = 25,2 L).
+    """
+    (x0, x1), (y0, y1), (z0, z1) = SONDA_PENACHO
     return (x1 - x0) * (y1 - y0) * (z1 - z0) * 1000.0
 
 
@@ -151,6 +175,33 @@ def _es_numero(texto):
         return False
 
 
+def concentracion_en_caja(puntos, n_particula, caja, volumen_litros):
+    """Calcula la concentración de gotas dentro de una caja.
+
+    Parámetros:
+        puntos: array (N, 3) con posiciones en metros.
+        n_particula: array (N,) con las gotas por parcela.
+        caja: tupla ``((x0, x1), (y0, y1), (z0, z1))`` con los límites
+            de la caja en metros.
+        volumen_litros: volumen de la caja en litros (el divisor de
+            la concentración; debe ser el volumen de aire libre de la
+            caja, no el geométrico si parte es sólida).
+
+    Devuelve:
+        Tupla ``(parcelas, gotas, concentracion)``: número de parcelas
+        dentro de la caja, gotas totales dentro y concentración en
+        gotas por litro.
+    """
+    (x0, x1), (y0, y1), (z0, z1) = caja
+    dentro = (
+        (puntos[:, 0] >= x0) & (puntos[:, 0] <= x1)
+        & (puntos[:, 1] >= y0) & (puntos[:, 1] <= y1)
+        & (puntos[:, 2] >= z0) & (puntos[:, 2] <= z1)
+    )
+    gotas = float(n_particula[dentro].sum()) if dentro.any() else 0.0
+    return int(dentro.sum()), gotas, gotas / volumen_litros
+
+
 def concentracion_en_zona(puntos, n_particula):
     """Calcula la concentración de gotas en la zona de respiración.
 
@@ -163,14 +214,26 @@ def concentracion_en_zona(puntos, n_particula):
         dentro de la caja, gotas totales dentro y concentración en
         gotas por litro.
     """
-    (x0, x1), (y0, y1), (z0, z1) = ZONA_RESPIRACION
-    dentro = (
-        (puntos[:, 0] >= x0) & (puntos[:, 0] <= x1)
-        & (puntos[:, 1] >= y0) & (puntos[:, 1] <= y1)
-        & (puntos[:, 2] >= z0) & (puntos[:, 2] <= z1)
+    return concentracion_en_caja(
+        puntos, n_particula, ZONA_RESPIRACION, VOLUMEN_ZONA_LITROS
     )
-    gotas = float(n_particula[dentro].sum()) if dentro.any() else 0.0
-    return int(dentro.sum()), gotas, gotas / VOLUMEN_ZONA_LITROS
+
+
+def concentracion_en_sonda(puntos, n_particula):
+    """Calcula la concentración de gotas en la sonda del penacho.
+
+    Parámetros:
+        puntos: array (N, 3) con posiciones en metros.
+        n_particula: array (N,) con las gotas por parcela.
+
+    Devuelve:
+        Tupla ``(parcelas, gotas, concentracion)``: número de parcelas
+        dentro de la sonda, gotas totales dentro y concentración en
+        gotas por litro (volumen 25,2 L, todo aire libre).
+    """
+    return concentracion_en_caja(
+        puntos, n_particula, SONDA_PENACHO, VOLUMEN_SONDA_LITROS
+    )
 
 
 
@@ -226,6 +289,7 @@ def procesar_caso(raiz, nombre):
 
     tiempos = []
     filas = []
+    filas_sonda = []
     nubes = {}
     rng = np.random.default_rng(20261204)
     tiempos_por_archivo = tiempos_de_nube(directorio_caso)
@@ -243,8 +307,12 @@ def procesar_caso(raiz, nombre):
         parcelas, gotas, concentracion = concentracion_en_zona(
             puntos, n_particula
         )
+        parcelas_s, gotas_s, concentracion_s = concentracion_en_sonda(
+            puntos, n_particula
+        )
         tiempos.append(tiempo)
         filas.append((tiempo, parcelas, gotas, concentracion))
+        filas_sonda.append((tiempo, parcelas_s, gotas_s, concentracion_s))
         if puntos.shape[0] > MAX_PUNTOS_RENDER:
             elegidos = rng.choice(
                 puntos.shape[0], MAX_PUNTOS_RENDER, replace=False
@@ -256,6 +324,7 @@ def procesar_caso(raiz, nombre):
             nubes["n%d" % indice] = n_particula.astype(np.float32)
 
     filas.sort(key=lambda fila: fila[0])
+    filas_sonda.sort(key=lambda fila: fila[0])
     tiempos = np.array([fila[0] for fila in filas], dtype=np.float64)
     directorio_series = os.path.join(raiz, "series")
     os.makedirs(directorio_series, exist_ok=True)
@@ -267,13 +336,25 @@ def procesar_caso(raiz, nombre):
                 "%.6f,%d,%.1f,%.3f\n"
                 % (tiempo, parcelas, gotas, concentracion)
             )
+    ruta_csv_sonda = os.path.join(
+        directorio_series, "sonda_%s.csv" % nombre
+    )
+    with open(ruta_csv_sonda, "w", encoding="utf-8") as f:
+        f.write("t_s,parcelas_sonda,gotas_sonda,concentracion_gotas_L\n")
+        for tiempo, parcelas, gotas, concentracion in filas_sonda:
+            f.write(
+                "%.6f,%d,%.1f,%.3f\n"
+                % (tiempo, parcelas, gotas, concentracion)
+            )
     np.savez_compressed(
         os.path.join(directorio_series, "posiciones_%s.npz" % nombre),
         tiempos=tiempos,
         **nubes,
     )
     concentraciones = np.array([fila[3] for fila in filas])
+    concentraciones_sonda = np.array([fila[3] for fila in filas_sonda])
     indice_pico = int(np.argmax(concentraciones))
+    indice_pico_sonda = int(np.argmax(concentraciones_sonda))
     resumen = {
         "caso": nombre,
         "instantes": len(filas),
@@ -281,15 +362,24 @@ def procesar_caso(raiz, nombre):
         "t_pico_s": float(filas[indice_pico][0]),
         "final_gotas_L": float(concentraciones[-1]),
         "t_final_s": float(filas[-1][0]),
+        "pico_sonda_gotas_L": float(
+            concentraciones_sonda[indice_pico_sonda]
+        ),
+        "t_pico_sonda_s": float(filas_sonda[indice_pico_sonda][0]),
+        "final_sonda_gotas_L": float(concentraciones_sonda[-1]),
     }
     print(
-        "%s: %d instantes, pico %.1f gotas/L a %.2f s, final %.1f gotas/L"
+        "%s: %d instantes, pico %.1f gotas/L a %.2f s, final %.1f gotas/L; "
+        "sonda pico %.1f gotas/L a %.2f s, final %.1f gotas/L"
         % (
             nombre,
             resumen["instantes"],
             resumen["pico_gotas_L"],
             resumen["t_pico_s"],
             resumen["final_gotas_L"],
+            resumen["pico_sonda_gotas_L"],
+            resumen["t_pico_sonda_s"],
+            resumen["final_sonda_gotas_L"],
         )
     )
     return resumen
@@ -326,6 +416,7 @@ def main(argv):
         "cociente_final": cociente_final,
         "cociente_pico": cociente_pico,
         "volumen_zona_L": VOLUMEN_ZONA_LITROS,
+        "volumen_sonda_L": VOLUMEN_SONDA_LITROS,
     }
     ruta_resumen = os.path.join(raiz, "series", "resumen.json")
     with open(ruta_resumen, "w", encoding="utf-8") as f:

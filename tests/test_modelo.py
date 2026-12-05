@@ -201,3 +201,55 @@ def test_npz_alinea_instantes_con_tiempos():
     assert 3500.0 < gotas_pico < 7500.0, (
         "NPZ pico %.0f gotas en zona, fuera de [3.500, 7.500]" % gotas_pico
     )
+
+
+def test_sonda_penacho_volumen_25_litros():
+    """La sonda del penacho mide ~25 L (v0.6.0, ver §15.6)."""
+    volumen = postprocesar.volumen_sonda_litros()
+    assert abs(volumen - 25.2) < 0.01, (
+        "volumen de la sonda %.2f L, debe ser 25,2 L" % volumen
+    )
+    assert abs(postprocesar.VOLUMEN_SONDA_LITROS - 25.2) < 1e-9
+    # La caja es de 0,30 x 0,30 x 0,28 m.
+    (x0, x1), (y0, y1), (z0, z1) = postprocesar.SONDA_PENACHO
+    assert abs((x1 - x0) - 0.30) < 1e-9
+    assert abs((y1 - y0) - 0.30) < 1e-9
+    assert abs((z1 - z0) - 0.28) < 1e-9
+
+
+def test_sonda_penacho_en_aire_libre_y_en_el_penacho():
+    """La sonda está en aire libre, en la banda del aparato, y el eje
+    del chorro la cruza en diagonal (v0.6.0)."""
+    (x0, x1), (y0, y1), (z0, z1) = postprocesar.SONDA_PENACHO
+    # Toda por encima de las manos (su cara superior está en z = 0,90 m):
+    # ningún punto de la sonda es sólido, así que el volumen geométrico
+    # es el volumen de aire libre y la concentración no se infla.
+    assert z0 >= 0.90, "la sonda baja a z = %.2f m, dentro de las manos" % z0
+    # Misma banda en y que el aparato y las manos (0,65-0,95 m).
+    assert (y0, y1) == (0.65, 0.95)
+    # Pegada a la pared del chorro, sin tocar el parche (x >= 0,05 m),
+    # y dentro del tramo de las manos en x (0-0,35 m).
+    assert x0 >= 0.05 and x1 <= 0.35
+    # El eje del chorro sale del centro de la boca (x = 0, z = 1,16 m)
+    # con el ángulo declarado y cruza la sonda: entra por x0 a una z
+    # dentro de la sonda y sale por el fondo (z = 0,90 m) antes de x1.
+    angulo = generar_caso.ANGULO_CHORRO_GRADOS
+    z_entrada = 1.16 - x0 * math.tan(math.radians(angulo))
+    assert z0 < z_entrada < z1, (
+        "el eje del chorro entra en la sonda a z = %.3f m, fuera de "
+        "[%.2f, %.2f] m" % (z_entrada, z0, z1)
+    )
+    x_salida = (1.16 - z0) / math.tan(math.radians(angulo))
+    assert x0 < x_salida < x1, (
+        "el eje del chorro sale de la sonda en x = %.3f m, fuera de "
+        "[%.2f, %.2f] m" % (x_salida, x0, x1)
+    )
+
+
+def test_sonda_no_cambia_el_modelo():
+    """Medir en pequeño no cambia el modelo: misma malla, mismo chorro,
+    misma salida reducida y misma agua que la v0.5.0 (v0.6.0)."""
+    assert generar_caso.numero_celdas() == CELDAS_V050
+    assert generar_caso.SALIDA_POR_DEFECTO == "reducida"
+    assert abs(generar_caso.area_salida_m2(reducida=True) - 0.03) < 1e-9
+    assert generar_caso.ANGULO_CHORRO_GRADOS == 40
