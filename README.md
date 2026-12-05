@@ -7,6 +7,11 @@ respiración, en gotas por litro. **Modelado con OpenFOAM** (v14,
 
 ## Estado (2026-12-04)
 
+**v0.4.0 terminada: fuera de tolerancia, SIN vídeo.** Secador pico
+**65,6 gotas/L** a 6,50 s, final 21,9; toalla 0,0. El cambio de ángulo
+empeoró el resultado 5,2× respecto a v0.3.0 (343,8 / 93,8): la
+hipótesis queda refutada. Ver `docs/modelo.md` §13–§14.
+
 **v0.3.0 terminada: fuera de tolerancia, SIN vídeo.** Secador pico
 **343,8 gotas/L** a 10,00 s, final 93,8; toalla 0,0. El chorro a
 velocidad real empeoró la calibración (v0.2.0: 815,6): la
@@ -31,7 +36,12 @@ Ver `docs/modelo.md` §11–§12.
   Se corrigió un error de orden de instantes en el NPZ de
   `postprocesar.py` (ver `docs/modelo.md` §12).
   Ver `docs/modelo.md` §11–§12.
-- Tests: 9 passed, 7 failed (v0.3.0). Pasan las 5 guardas del modelo
+- v0.4.0 (autorizada 2026-12-04 14:40 CST): chorro a **40°** (pilotos,
+  docs/modelo.md §13), misma velocidad (120 m/s), malla e inyección.
+  Corrida completa en HAL (secador ~2,4 h + toalla ~16 min): pico
+  65,6 / final 21,9 gotas/L, toalla 0,0 — fuera de tolerancia, sin
+  vídeo; tests 10 passed / 7 failed (docs/modelo.md §14).
+- Tests: 10 passed, 7 failed (v0.4.0). Pasan las 5 guardas del modelo
   (`tests/test_modelo.py`: chorro > 100 m/s, agua 0,654 mL, malla
   100.152 celdas, toalla sin chorro, alineación del NPZ) y 4 de
   calibración/vídeo. Fallan, como corresponde al veredicto, el pico

@@ -11,3 +11,8 @@ render/frames/
 __pycache__/
 *.pyc
 graphify-out/
+openfoam/secador-v030/
+openfoam/toalla-v030/
+openfoam/series-v030/
+openfoam/pilotos/
+openfoam/correr_pilotos.out

@@ -1,11 +1,12 @@
-"""Tests del modelo v0.3.0 de secador-vs-toalla.
+"""Tests del modelo v0.4.0 de secador-vs-toalla.
 
-Verifican las decisiones de modelo que la v0.3.0 no debe romper:
-el chorro va a velocidad real (>100 m/s), el total de agua inyectada
-sigue atado a la película de unas manos mojadas (~1 mL por secado,
-sin inflar nParticle) y la malla fina local está en el penacho
-(0,025 m). Son guardas contra falsear el veredicto: si alguno de
-estos números cambia, la calibración ya no es comparable con v0.2.0.
+Verifican las decisiones de modelo que la v0.4.0 no debe romper:
+el chorro va a velocidad real (>100 m/s) y apunta a las manos, el
+total de agua inyectada sigue atado a la película de unas manos
+mojadas (~1 mL por secado, sin inflar nParticle) y la malla fina
+local está en el penacho (0,025 m). Son guardas contra falsear el
+veredicto: si alguno de estos números cambia, la calibración ya no
+es comparable con v0.3.0.
 """
 import math
 import os
@@ -24,8 +25,8 @@ MAX_AGUA_ML = 1.0
 MIN_AGUA_ML = 0.1
 #: Diámetro medio de gota (m) de la distribución normal.
 DIAMETRO_MEDIO_M = 50e-6
-#: Celdas de la malla v0.3.0 (40 x 38 x 66 menos las manos).
-CELDAS_V030 = 100152
+#: Celdas de la malla v0.4.0 (40 x 38 x 66 menos las manos; igual que v0.3.0).
+CELDAS_V040 = 100152
 
 
 def _modulo(vector):
@@ -73,6 +74,25 @@ def test_chorro_secador_a_velocidad_real():
     )
 
 
+def test_chorro_apunta_a_las_manos():
+    """El eje del chorro choca con la cara superior de las manos (v0.4.0)."""
+    angulo = generar_caso.ANGULO_CHORRO_GRADOS
+    ux, _uy, uz = generar_caso.CASOS["secador"]["u_chorro"]
+    assert ux > 0 and uz < 0, "el chorro debe salir hacia +x y hacia abajo"
+    # El eje sale del centro de la boca (x = 0, z = 1,16 m) y baja con
+    # el ángulo dado: llega a z = 0,90 m (cara superior de las manos)
+    # en x = 0,26 / tan(ángulo), que debe caer dentro de las manos
+    # (x 0-0,35 m); en v0.3.0 (34°) caía en x = 0,39 m, fuera de ellas.
+    x_impacto = 0.26 / math.tan(math.radians(angulo))
+    assert 0.0 < x_impacto < 0.35, (
+        "el chorro impacta en x = %.2f m, fuera de las manos" % x_impacto
+    )
+    # El vector declarado es el del ángulo declarado.
+    assert generar_caso.vector_chorro(angulo) == generar_caso.CASOS[
+        "secador"
+    ]["u_chorro"]
+
+
 def test_agua_inyectada_sin_inventar():
     """El agua inyectada sigue siendo ~0,65 mL por secado."""
     agua = _agua_ml_por_secado(generar_caso.CASOS["secador"])
@@ -85,7 +105,7 @@ def test_agua_inyectada_sin_inventar():
 
 def test_malla_fina_local_en_el_penacho():
     """La malla tiene 100.152 celdas con 0,025 m en el penacho."""
-    assert generar_caso.numero_celdas() == CELDAS_V030
+    assert generar_caso.numero_celdas() == CELDAS_V040
     # Banda central en y (0,65-0,95 m) a 0,025 m: 12 celdas en 0,30 m.
     assert generar_caso.CELDAS_Y[1] == 12
     # Tramos en z del penacho a 0,025 m: 0,90-1,10 m (8) y 1,22-1,80 m (23).
@@ -109,12 +129,13 @@ def test_npz_alinea_instantes_con_tiempos():
     sin ordenar por tiempo simulado las claves p<i>/n<i> del NPZ no
     corresponden a tiempos[i] y el render dibuja la nube en instantes
     equivocados (error corregido en postprocesar.py, v0.3.0). La
-    comprobación es doble: en el instante final (14 s) no hay
-    submuestra (3.306 parcelas < 6.000), así que las gotas en zona
-    del NPZ deben coincidir exactamente con las del CSV; en el pico
-    (10 s) hay submuestra, así que se exige una banda ancha alrededor
-    del valor determinista (41.500 gotas) que un instante equivocado
-    no cumple (el desalineado daba 12.000).
+    comprobación es doble: en el instante final (14 s) hay submuestra
+    en v0.4.0 (6.000 parcelas guardadas de un dominio con más, frente
+    a 3.306 en v0.3.0), así que se exige una banda ancha alrededor del
+    valor determinista (2.000 gotas; CSV 3.500); en el pico (6,5 s)
+    también hay submuestra, así que se exige una banda ancha alrededor
+    del valor determinista (9.000 gotas; CSV 10.500) que un instante
+    equivocado no cumple (el desalineado daba 12.000 en v0.3.0).
     """
     import numpy as np
 
@@ -140,20 +161,20 @@ def test_npz_alinea_instantes_con_tiempos():
         n_particula = datos["n%d" % indice]
         return postprocesar.concentracion_en_zona(puntos, n_particula)[1]
 
-    # Instante final (14 s): sin submuestra, coincidencia exacta.
+    # Instante final (14 s): con submuestra en v0.4.0, banda ancha
+    # alrededor de 2.000 (CSV 3.500).
     indice_final = int(np.argmin(np.abs(tiempos - 14.0)))
     assert abs(tiempos[indice_final] - 14.0) < 0.01
-    esperado_final = gotas_csv[
-        min(gotas_csv, key=lambda t: abs(t - 14.0))
-    ]
-    assert abs(gotas_en_zona_npz(indice_final) - esperado_final) < 1.0, (
-        "NPZ final %.0f gotas en zona, CSV %.0f"
-        % (gotas_en_zona_npz(indice_final), esperado_final)
+    gotas_final = gotas_en_zona_npz(indice_final)
+    assert 1000.0 < gotas_final < 5000.0, (
+        "NPZ final %.0f gotas en zona, fuera de [1.000, 5.000]"
+        % gotas_final
     )
-    # Pico (10 s): con submuestra, banda ancha alrededor de 41.500.
-    indice_pico = int(np.argmin(np.abs(tiempos - 10.0)))
-    assert abs(tiempos[indice_pico] - 10.0) < 0.01
+    # Pico (6,5 s en v0.4.0): con submuestra, banda ancha alrededor
+    # de 9.000 (CSV 10.500).
+    indice_pico = int(np.argmin(np.abs(tiempos - 6.5)))
+    assert abs(tiempos[indice_pico] - 6.5) < 0.01
     gotas_pico = gotas_en_zona_npz(indice_pico)
-    assert 25000.0 < gotas_pico < 55000.0, (
-        "NPZ pico %.0f gotas en zona, fuera de [25.000, 55.000]" % gotas_pico
+    assert 7000.0 < gotas_pico < 11000.0, (
+        "NPZ pico %.0f gotas en zona, fuera de [7.000, 11.000]" % gotas_pico
     )

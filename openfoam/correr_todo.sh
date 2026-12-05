@@ -1,5 +1,5 @@
 #!/bin/bash
-# Corre los dos casos v0.3.0 (secador y toalla) en serie: malla,
+# Corre los dos casos v0.4.0 (secador y toalla) en serie: malla,
 # descomposición en 6 subdominios, corrida en paralelo (núcleos 0-5,
 # los 6 físicos de HAL, nice 19) y reconstrucción. No estorba al
 # coordinador de ventilador-ventana (núcleos 8-11, nice 19) ni a

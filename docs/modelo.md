@@ -432,3 +432,120 @@ Cambiar el ángulo del chorro para que choque de lleno con las manos
 (cambio de geometría, fuera del alcance de v0.3.0) o reducir la
 recirculación que barre la zona. Cualquiera de las dos es un cambio
 de modelo mayor y queda pendiente de la decisión de Francisco.
+
+## 13. Modelo v0.4.0 (autorizado 2026-12-04 14:40 CST)
+
+Cambio de modelo autorizado por Francisco con alcance exacto: cambiar
+el ÁNGULO del chorro (la alternativa no elegida era reducir la
+recirculación). Cambios respecto a la v0.3.0 (§11), todos en
+`openfoam/generar_caso.py`:
+
+- **Chorro a 40° bajo la horizontal** (antes 34°): mismo módulo, 120 m/s
+  (vector (91,93, 0, −77,13) m/s). La dirección se parametriza con
+  `ANGULO_CHORRO_GRADOS` y `vector_chorro()`; los pilotos usan
+  `--angulo` y `--tiempo-final`.
+- Sin cambios en la malla (100.152 celdas), la inyección, el agua
+  (0,654 mL), el Co 3,0 ni los 6 subdominios.
+
+### 13.1 Por qué 40°: geometría y pilotos
+
+Geometría: la boca está en x = 0, z 1,10–1,22 m (centro z = 1,16 m) y
+las manos en x 0–0,35 m, z 0,80–0,90 m. El eje del chorro llega a
+z = 0,90 m en x = 0,26 / tan(θ): a 34° cae en x = 0,39 m (fuera de
+las manos, por eso v0.3.0 pasaba por encima); a 40° en x = 0,31 m
+(cerca del borde delantero); a 45° en 0,26 m; a 55° en 0,18 m
+(centro); a 65° en 0,12 m. El umbral para tocar las manos es 36,6°.
+
+Pilotos (HAL, 2026-12-04 ~14:47–16:20 CST): solo el secador, 2,0 s
+simulados, Co 3,0, 6 subdominios, diagnosticados con
+`openfoam/diagnostico_piloto.py` (gas y gotas en la zona a 2 s;
+herramienta validada contra v0.3.0: a 14 s reproduce |U| 4,84 m/s,
+U_z −2,72 m/s y 93,75 gotas/L exactos):
+
+| Ángulo | Gotas/L a 2 s | COM z gotas | Frac. z>1,4 m | U_z media zona | U_z en zona (x=0,9 m, 1,4–1,8 m) |
+|---|---|---|---|---|---|
+| 34° (v0.3.0) | 75,0 | 0,84 m | — | −0,22 m/s | — |
+| 40° | 12,5 | 1,31 m | 0,504 | +0,45 m/s | +2,73 m/s |
+| 45° | 21,9 | 1,28 m | 0,470 | −0,63 m/s | +1,12 m/s |
+| 55° | 12,5 | 1,18 m | 0,420 | −2,15 m/s | −1,31 m/s |
+| 65° | 28,1 | 1,24 m | 0,462 | −1,68 m/s | −1,21 m/s |
+
+Lectura: los conteos de gotas en zona a 2 s son ruido (4–9 parcelas;
+una parcela son 3,125 gotas/L) y NO discriminan; la decisión se apoya
+en el campo de gas (4.096 celdas en la zona) y en la distribución de
+las gotas (miles de parcelas: centro de masa y fracciones). El ángulo
+empinado (55°) no crea el penacho ascendente esperado: el retorno
+desciende por la zona (−2,15 m/s). El ángulo suave (40°) es el único
+con U_z ascendente en la zona y el que más gotas levanta (COM z 1,31 m,
+50 % por encima de 1,4 m). El mecanismo que llena la zona es la rama
+ascendente del retorno (a x = 0,9 m el aire sube a +5 m/s por debajo
+de z = 1,2 m en todos los ángulos); a 40° esa rama llega hasta dentro
+de la zona, a 55°/65° se dobla por debajo de ella.
+
+Caveat (aprendido de v0.3.0 §11.1): el piloto a 2 s no predice el pico
+a 14 s; el veredicto lo da la corrida completa (§14).
+
+## 14. Corrida completa v0.4.0 (2026-12-04 ~16:20–19:10 CST, HAL)
+
+Secador ~2,4 h + toalla ~16 min, 6 subdominios, núcleos 0–5,
+`nice -n 19`, Co máx 3,0, 14 s simulados, 29 instantes. Casos
+preservados de v0.3.0 en `secador-v030/`, `toalla-v030/` y
+`series-v030/` (ignorados por git).
+
+### 14.1 Resultado
+
+| Caso | Pico (gotas/L) | t pico | Final (gotas/L) | Tolerancia |
+|---|---|---|---|---|
+| Secador | **65,625** | 6,50 s | **21,875** | [9.750, 39.000] |
+| Toalla | 0,0 | — | 0,0 | < 2.000 |
+
+**Veredicto: FUERA DE TOLERANCIA, SIN VÍDEO.** El pico está 149× por
+debajo del mínimo (9.750 / 65,625) y 297× por debajo del reel
+(19.500); el final, 445× por debajo del mínimo. Peor que v0.3.0
+(343,8 / 93,8): el pico cayó 5,2× y el final 4,3×. La serie del
+secador oscila entre ~19 y ~66 gotas/L sin subida tardía (máximo
+65,625 a 6,5 s; 56,25 a 10 s; 21,875 a 14 s). La toalla sigue en 0,0.
+
+### 14.2 Por qué falló la hipótesis del ángulo
+
+El piloto a 2 s (§13.1) prometía lo contrario: a 40° las gotas
+subían más alto (COM z 1,31 m) y la zona ascendía (+0,45 m/s). La
+corrida completa invierte el cuadro:
+
+| Medida (14 s) | v0.3.0 (34°) | v0.4.0 (40°) |
+|---|---|---|
+| COM z gotas | 1,04 m | 0,85 m |
+| Frac. gotas z>1,4 m | 0,359 | 0,269 |
+| \|U\| media en zona | 4,84 m/s | 7,00 m/s |
+| U_z media en zona | −2,72 m/s | +0,51 m/s |
+| Gotas en zona | 15.000 | 3.500 |
+
+El chorro a 40° mueve el aire de la zona MÁS RÁPIDO (7,00 vs
+4,84 m/s) y la U_z ascendente (+0,51 m/s) convierte la zona en un
+corredor vertical de tránsito: las gotas la atraviesan y salen por
+arriba en lugar de quedarse. En v0.3.0 el flujo descendente (−2,72 m/s)
+las traía desde el retorno y las retenía más tiempo. El piloto a 2 s
+midió el levantamiento transitorio, no el balance cuasi-estacionario
+que manda a 6–14 s: la lección de §11.1 se confirma. El cambio de
+ángulo queda REFUTADO como vía para cerrar la brecha.
+
+### 14.3 Siguiente propuesta (sin autorizar)
+
+Queda la otra opción que Francisco no eligió en v0.3.0: **reducir la
+recirculación** (limitar la salida/ventilación para que el aire con
+gotas permanezca más tiempo en el baño). Advertencia honesta: ni
+siquiera esa vía garantiza cerrar una brecha de 149× — el límite de
+fondo es el presupuesto de agua (0,65 mL, 10⁷ gotas; el mínimo de la
+tolerancia exige 1,56×10⁶ gotas simultáneas en la zona, el 15,6 % de
+todas las inyectadas, y el reel 31 %). Antes de otra corrida larga
+conviene revisar con Francisco dónde mide el reel su concentración:
+si su volumen está pegado a las manos, sus 19.500 gotas/L no son
+comparables con nuestra zona de respiración (160 L a 0,5–1,3 m de la
+pared).
+
+Tests v0.4.0: 10 passed / 7 failed. Fallan, como corresponde, el pico
+del secador, el valor final y los 5 de vídeo (no hay vídeo). Pasan la
+alineación del NPZ (bandas actualizadas al pico 6,5 s: NPZ 9.000,
+CSV 10.500; final NPZ 2.000, CSV 3.500, con submuestra a 6.000
+parcelas), el ángulo (40°, impacto en x = 0,31 m), la toalla en 0,0
+y el cociente final.

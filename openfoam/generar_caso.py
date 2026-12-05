@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Generador de los dos casos OpenFOAM del proyecto secador-vs-toalla (v0.3.0).
+"""Generador de los dos casos OpenFOAM del proyecto secador-vs-toalla (v0.4.0).
 
 Genera, a partir de una plantilla común, los directorios de caso
 ``secador/`` (secador de chorro) y ``toalla/`` (toalla de papel) con el
@@ -16,7 +16,10 @@ z 0,80-0,90 m, parche ``manos``). El dispositivo está en la pared
 x = 0: parche ``chorro`` (0,30 m × 0,12 m, a 1,10 m de altura) y
 rejilla ``salida`` en la pared opuesta. Gas con turbulencia k-omega
 SST. El chorro del secador va a VELOCIDAD REAL (120 m/s en boquilla,
-como un secador de manos de alta velocidad). La inyección de gotas
+como un secador de manos de alta velocidad), inclinado
+ANGULO_CHORRO_GRADOS bajo la horizontal y apuntando a las manos
+(ver docs/modelo.md §13); en v0.3.0 iba a 34° y pasaba por encima
+de ellas. La inyección de gotas
 del secador se reparte entre el chorro (patchInjection) y la zona de
 las manos (coneInjection con dispersión, gotas arrancadas de las
 manos por el rebote del chorro); la toalla inyecta solo en la zona
@@ -77,6 +80,44 @@ MANOS_CAJA = ((0.0, 0.35), (0.65, 0.95), (0.80, 0.90))
 POSICION_MANOS = (0.18, 0.80, 0.95)
 
 # ---------------------------------------------------------------------------
+# Ángulo del chorro del secador (v0.4.0).
+# ---------------------------------------------------------------------------
+
+#: Módulo de la velocidad del chorro del secador (m/s): velocidad real
+#: en boquilla (los secadores de alta velocidad dan 100-200 m/s).
+VELOCIDAD_CHORRO = 120.0
+#: Ángulo del chorro del secador bajo la horizontal (grados, v0.4.0).
+#: 40°: elegido por los pilotos de ángulo (ver docs/modelo.md §13):
+#: el eje del chorro choca con la cara superior de las manos cerca de
+#: su borde delantero (x = 0,31 m) y es el ángulo con más gotas en alto
+#: (centro de masa z = 1,31 m a 2 s) y el único con U_z ascendente en
+#: la zona (+0,45 m/s). Ángulos más empinados (55°/65°) hunden el
+#: retorno por debajo de la zona; 34° (v0.3.0) no toca las manos.
+ANGULO_CHORRO_GRADOS = 40.0
+
+
+def vector_chorro(angulo_grados):
+    """Devuelve el vector velocidad del chorro para un ángulo dado.
+
+    Parámetros:
+        angulo_grados: ángulo del chorro bajo la horizontal, en grados
+            (0° es horizontal hacia +x, 90° es vertical hacia abajo).
+
+    Devuelve:
+        Tupla ``(ux, 0, uz)`` en m/s, con módulo VELOCIDAD_CHORRO.
+    """
+    radianes = math.radians(angulo_grados)
+    return (
+        VELOCIDAD_CHORRO * math.cos(radianes),
+        0.0,
+        -VELOCIDAD_CHORRO * math.sin(radianes),
+    )
+
+
+#: Vector velocidad del chorro del secador en v0.4.0.
+VECTOR_CHORRO_V040 = vector_chorro(ANGULO_CHORRO_GRADOS)
+
+# ---------------------------------------------------------------------------
 # Parámetros de cada caso (AJUSTADOS, no medidos: ver docs/modelo.md).
 # ---------------------------------------------------------------------------
 
@@ -86,11 +127,12 @@ CASOS = {
         # hacia abajo (-z), como un secador de chorro real. El módulo
         # es 120 m/s: VELOCIDAD REAL en boquilla (los secadores de
         # alta velocidad dan 100-200 m/s; p. ej. Dyson Airblade
-        # ~190 m/s). Misma dirección que en v0.2.0 (34° bajo la
-        # horizontal): cambia la velocidad, no la geometría.
-        "u_chorro": (100.0, 0.0, -67.0),
+        # ~190 m/s). La dirección es ANGULO_CHORRO_GRADOS bajo la
+        # horizontal (v0.4.0): el chorro apunta a las manos en vez de
+        # pasar por encima de ellas, como en v0.3.0 (34°).
+        "u_chorro": VECTOR_CHORRO_V040,
         # Velocidad inicial de las gotas inyectadas en el chorro (m/s).
-        "u_inyeccion": (100.0, 0.0, -67.0),
+        "u_inyeccion": VECTOR_CHORRO_V040,
         # Parcelas lagrangianas por segundo inyectadas en el chorro.
         "parcelas_por_segundo": 1000,
         # Gotas reales que representa cada parcela del chorro.
@@ -403,12 +445,16 @@ boundary
     )
 
 
-def generar_control_dict():
+def generar_control_dict(tiempo_final=TIEMPO_FINAL):
     """Genera el texto de system/controlDict.
 
-    Tiempo final 14 s (10 s de secado + 4 s de cola), paso adaptable con
-    Courant máximo 3,0 (v0.3.0, validado por piloto) y escritura
-    cada 0,5 s.
+    Parámetros:
+        tiempo_final: tiempo físico simulado en segundos (14 s en la
+            corrida completa: 10 s de secado + 4 s de cola; 2 s en
+            los pilotos de ángulo).
+
+    Paso adaptable con Courant máximo 3,0 (v0.3.0, validado por
+    piloto) y escritura cada 0,5 s.
 
     Devuelve:
         Texto completo del archivo controlDict.
@@ -455,7 +501,7 @@ runTimeModifiable yes;
 // ************************************************************************* //
 """
         % {
-            "tfin": TIEMPO_FINAL,
+            "tfin": tiempo_final,
             "maxco": MAX_CO,
             "dtmax": DT_MAX,
             "wint": INTERVALO_ESCRITURA,
@@ -1159,23 +1205,32 @@ method          scotch;
     )
 
 
-def escribir_caso(raiz, nombre):
+def escribir_caso(raiz, nombre, tiempo_final=TIEMPO_FINAL, angulo_grados=None):
     """Escribe el directorio de un caso OpenFOAM completo.
 
     Parámetros:
         raiz: directorio donde se crea la carpeta del caso.
         nombre: ``"secador"`` o ``"toalla"`` (clave de CASOS).
+        tiempo_final: tiempo físico simulado en segundos (14 s en la
+            corrida completa; 2 s en los pilotos de ángulo).
+        angulo_grados: si se da (solo para el secador), el chorro va a
+            ese ángulo bajo la horizontal en vez de a
+            ANGULO_CHORRO_GRADOS (para los pilotos de ángulo).
 
     Devuelve:
         Ruta absoluta del directorio del caso creado.
     """
-    parametros = CASOS[nombre]
+    parametros = dict(CASOS[nombre])
+    if angulo_grados is not None and nombre == "secador":
+        vector = vector_chorro(angulo_grados)
+        parametros["u_chorro"] = vector
+        parametros["u_inyeccion"] = vector
     ruta = os.path.join(raiz, nombre)
     for sub in ("0", "constant", "system"):
         os.makedirs(os.path.join(ruta, sub), exist_ok=True)
     archivos = {
         "system/blockMeshDict": generar_block_mesh_dict(),
-        "system/controlDict": generar_control_dict(),
+        "system/controlDict": generar_control_dict(tiempo_final),
         "system/fvSchemes": _FV_SCHEMES,
         "system/fvSolution": _FV_SOLUTION,
         "system/functions": _FUNCTIONS,
@@ -1217,16 +1272,51 @@ def main(argv):
 
     Parámetros:
         argv: argumentos de línea de comandos; el primero opcional es el
-            directorio raíz donde se generan los casos.
+            directorio raíz donde se generan los casos. Opciones:
+            ``--angulo`` (grados bajo la horizontal del chorro del
+            secador, para los pilotos) y ``--tiempo-final`` (segundos
+            simulados, 2 s en los pilotos).
 
     Devuelve:
         0 si los dos casos se generaron correctamente.
     """
-    raiz = argv[1] if len(argv) > 1 else os.path.dirname(os.path.abspath(__file__))
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        description="Genera los casos OpenFOAM de secador-vs-toalla."
+    )
+    parser.add_argument(
+        "raiz",
+        nargs="?",
+        default=os.path.dirname(os.path.abspath(__file__)),
+        help="directorio raíz donde se generan los casos",
+    )
+    parser.add_argument(
+        "--angulo",
+        type=float,
+        default=None,
+        help="ángulo del chorro del secador bajo la horizontal (grados)",
+    )
+    parser.add_argument(
+        "--tiempo-final",
+        type=float,
+        default=TIEMPO_FINAL,
+        help="tiempo físico simulado en segundos",
+    )
+    args = parser.parse_args(argv[1:])
     for nombre in ("secador", "toalla"):
-        ruta = escribir_caso(raiz, nombre)
+        ruta = escribir_caso(
+            args.raiz, nombre, args.tiempo_final, args.angulo
+        )
         print("caso %s -> %s" % (nombre, ruta))
-    print("celdas de la malla: %d" % numero_celdas())
+    angulo = (
+        args.angulo if args.angulo is not None else ANGULO_CHORRO_GRADOS
+    )
+    print(
+        "chorro del secador a %.1f° bajo la horizontal, %.0f m/s; "
+        "tiempo final %.1f s; celdas de la malla: %d"
+        % (angulo, VELOCIDAD_CHORRO, args.tiempo_final, numero_celdas())
+    )
     return 0
 
 
