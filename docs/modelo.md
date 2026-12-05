@@ -549,3 +549,181 @@ alineación del NPZ (bandas actualizadas al pico 6,5 s: NPZ 9.000,
 CSV 10.500; final NPZ 2.000, CSV 3.500, con submuestra a 6.000
 parcelas), el ángulo (40°, impacto en x = 0,31 m), la toalla en 0,0
 y el cociente final.
+
+## 15. Modelo v0.5.0 (autorizado 2026-12-04 19:16 CST)
+
+Cambio de modelo autorizado por Francisco con alcance exacto: **reducir
+la recirculación** (la otra opción no elegida en v0.3.0, ver §12 y
+§14.3), limitando la salida/ventilación. Cambios respecto a la v0.4.0
+(§13), todos en `openfoam/generar_caso.py`:
+
+- **Salida reducida a un tercio** (antes 0,09 m², ahora 0,03 m²): la
+  rejilla `salida` pasa de z 2,10-2,40 m a solo su banda superior
+  z 2,30-2,40 m (0,30 m × 0,10 m). Las caras del tramo inferior
+  (z 2,10-2,30 m) pasan a ser pared: las gotas que llegan ahí
+  rebotan (e = 0,2) en vez de escapar del dominio. El chorro sigue a
+  120 m/s y 40°, la malla sigue teniendo 100.152 celdas (el corte
+  extra en z = 2,30 m parte el tramo 2,10-2,40 m en 4 + 2 celdas de
+  0,05 m sin cambiar el total; la malla es geométricamente idéntica
+  a la de v0.4.0, solo añade una frontera interna de bloque).
+- La salida completa (0,09 m²) se conserva como opción
+  (`--salida completa`) para el piloto de control.
+- Sin cambios en la inyección, el agua (0,654 mL), el Co 3,0, los
+  6 subdominios ni el ángulo (40°).
+
+### 15.1 Justificación física y advertencia honesta (antes de correr)
+
+**Lo que la salida sí puede hacer.** En `cloudProperties` las gotas
+que tocan `salida` escapan del dominio y las que tocan `paredes`
+rebotan. Al achicar la salida, las gotas que llegaban al tramo
+inferior de la rejilla ya no escapan: rebotan y vuelven al aire del
+baño, donde pueden recircular hacia la zona. El mecanismo que se
+prueba es la retención por rebote, no un cambio de caudal.
+
+**Lo que la salida NO puede hacer.** El chorro es `fixedValue`
+(120 m/s por 0,036 m²), así que el caudal de aire es FIJO en
+4,32 m³/s, salga por donde salga: el baño (7,68 m³) renueva su aire
+cada 1,78 s gobierne quien gobierne la salida. En flujo
+incompresible, el tamaño de la salida no cambia el caudal ni la
+velocidad de la gran recirculación (que la fija el momento del
+chorro, ~622 N); solo cambia el flujo cerca de la propia rejilla y
+qué gotas escapan por ella. El efecto esperado sobre |U| en la zona
+es pequeño, y el piloto lo mide antes de la corrida completa.
+
+**Techo de mezcla uniforme: ninguna retención basta.** Con 10⁷ gotas
+inyectadas en 7.680 L de baño, si todas quedaran en el aire y se
+mezclaran uniformemente, la concentración sería 10⁷ / 7.680 ≈
+**1.302 gotas/L en cualquier punto del baño, incluida la zona**.
+El mínimo de la tolerancia (9.750) es 7,5× ese techo, y el reel
+(19.500) 15×. Retener más gotas solo acerca la zona a su techo de
+1.302; llegar a 9.750 exigiría además que la zona concentrara 7,5×
+por encima del promedio del baño (un penacho estrecho que la
+atraviese, no una recirculación ancha), o 7,5× más agua (4,9 mL por
+secado, imposible con la película de unas manos). **Por eso la
+v0.5.0, aunque el piloto salga bien, casi seguro sigue fuera de
+tolerancia: su veredicto honesto es medir cuánto retiene la salida
+reducida, no prometer el 9.750.**
+
+### 15.2 Dónde mide el reel su concentración (revisión)
+
+El reel de AeroJAX CFD muestra una gráfica en vivo de aerosol en la
+zona de respiración (0-14 s) con pico 19.500 gotas/L, pero no define
+en pantalla el volumen de medida. La comparación con nuestro modelo
+depende enteramente de ese volumen:
+
+| Volumen de medida | Gotas en él al pico del reel | Fracción de las 10⁷ inyectadas |
+|---|---|---|
+| 160 L (nuestra zona) | 3.120.000 | 31,2 % |
+| 80 L | 1.560.000 | 15,6 % |
+| 25 L | 487.500 | 4,9 % |
+| 10 L | 195.000 | 1,95 % |
+
+Un penacho denso junto a las manos puede contener el 2-5 % de las
+gotas en 10-25 L (una caja de ~30×30×30 cm alrededor del penacho son
+27 L): con ese volumen, las 19.500 gotas/L del reel son físicamente
+plausibles sin contradecir nuestro presupuesto de agua. Con nuestra
+zona de 160 L (x 0,5-1,3 m, y 0,55-1,05 m, z 1,4-1,8 m), el mismo
+penacho se diluye 6-16× y el pico cae a 1.200-3.250 gotas/L, del
+orden de nuestro techo de mezcla uniforme (1.302). **Conclusión: los
+19.500 del reel solo son comparables con nuestra zona si su volumen
+de medida es también ~160 L; si mide un volumen pequeño pegado a las
+manos o al penacho, su número no es comparable con el nuestro y la
+brecha de 149× es en gran parte un artefacto del volumen de medida,
+no un fallo del modelo.** No se puede verificar desde el reel (la
+gráfica no define la sonda); queda como pregunta abierta para
+Francisco: si el reel mide en pequeño, la calibración correcta sería
+medir también en pequeño (una sonda de ~25 L en el penacho) o
+aceptar que el modelo reducido no reproduce el número del reel.
+
+### 15.3 Pilotos de salida (2 s, 2026-12-04 ~19:30–20:15 CST, HAL)
+
+Control (salida completa 0,09 m²) contra variante (salida reducida
+0,03 m²), secador solo, 40°, 120 m/s, Co 3,0, 6 subdominios, núcleos
+0–5, `nice -n 19`. Guion nuevo `openfoam/correr_piloto_salida.sh`;
+resultados en `openfoam/pilotos/resultados_piloto_salida.jsonl`
+(ignorado por git). Métricas nuevas en `diagnostico_piloto.py`:
+parcelas y gotas totales en el aire, COM z y fracción con z > 1,4 m.
+
+| Métrica a 2 s | Control (completa) | Reducida | Cambio |
+|---|---|---|---|
+| U media en zona | 6,50 m/s | 6,71 m/s | +3,3 % |
+| U máx en zona | 16,79 m/s | 16,75 m/s | −0,2 % |
+| U_z media | +0,446 m/s | +0,218 m/s | −51 % (sigue ascendente) |
+| U_x media | −4,34 m/s | −4,64 m/s | +6,9 % (más negativa) |
+| Parcelas en zona | 4 (12,5 gotas/L) | 5 (15,6 gotas/L) | +1 parcela (ruido: 1 parcela = 3,125 gotas/L) |
+| Parcelas totales en aire | 2.984 (1.492.000 gotas) | 2.936 (1.468.000 gotas) | −1,6 % |
+| COM z | 1,290 m | 1,338 m | +3,7 % |
+| Fracción z > 1,4 m | 0,492 | 0,508 | +3,2 % |
+
+**Veredicto del piloto: la salida reducida no retiene más gotas.**
+El control reproduce la basal v0.4.0 a 2 s casi exacta (U media
+6,50 contra 6,501; U_z +0,446 contra +0,445; 4 parcelas en zona,
+12,5 gotas/L): la refactorización de la malla no cambió la solución.
+Con la salida reducida hay 48 parcelas MENOS en el aire (−1,6 %,
+dentro del ruido estocástico de la inyección) y el gas en la zona es
+incluso un poco más rápido (|U| +3,3 %). El COM z y la fracción alta
+suben ~3–4 %, marginal y compatible con el ruido. La U_z media cae a
+la mitad, pero sigue siendo pequeña frente a |U| (0,22 contra 6,71)
+y ascendente. Es lo que anticipaba §15.1: el caudal lo fija el
+chorro, y la rejilla solo decide escape contra rebote. Se corrió la
+completa igualmente, porque el piloto mide el transitorio y el
+veredicto es el balance cuasi-estacionario a 6–14 s.
+
+### 15.4 Corrida completa v0.5.0 (2026-12-04 20:19–23:17 CST, HAL)
+
+Secador 20:19–~22:56 (ExecutionTime 9.436 s ≈ 2,62 h) + toalla
+~14,6 min (877 s), 6 subdominios, núcleos 0–5, `nice -n 19`,
+Co máx 3,0, 14 s simulados, 29 instantes, `exit=0` y reconstrucción
+`exit=0` en ambos casos. Casos preservados de v0.4.0 en
+`secador-v040/`, `toalla-v040/` y `series-v040/` (ignorados por git).
+
+| Caso | Pico (gotas/L) | t pico | Final (gotas/L) | Tolerancia |
+|---|---|---|---|---|
+| Secador | **65,625** | 10,50 s | **21,875** | [9.750, 39.000] |
+| Toalla | 0,0 | — | 0,0 | < 2.000 |
+
+**Veredicto: FUERA DE TOLERANCIA, SIN VÍDEO.** El pico está 149× por
+debajo del mínimo (9.750 / 65,625) y 297× por debajo del reel
+(19.500); el final, 446× por debajo del mínimo. **Los valores son
+idénticos a v0.4.0 (65,625 y 21,875): la salida reducida no cambió
+ni el pico ni el final** — solo el instante del pico (6,5 → 10,5 s)
+y la forma de la curva (la serie v0.5.0 difiere de la v0.4.0 en los
+28 instantes no nulos; meseta de 18–21 parcelas entre 7 y 10,5 s,
+luego caída a 7 parcelas a 14 s). La toalla sigue en 0,0.
+
+**Por qué falló la hipótesis de la salida reducida.** La
+recirculación que vacía la zona la fija el momento del chorro
+(~622 N), no la rejilla: el piloto ya midió retención cero (−1,6 %
+de parcelas en el aire) y la corrida completa lo confirma con el
+pico y el final idénticos a v0.4.0. El rebote en el tramo inferior
+de la rejilla devuelve gotas al baño, pero el baño las vuelve a
+barrer hacia la zona y fuera de ella al mismo ritmo: el balance
+cuasi-estacionario no se mueve. El techo de mezcla uniforme
+(1.302 gotas/L, §15.1) sigue siendo el límite, y el pico medido
+(65,6) es 20× menor que ese techo: ni siquiera la mezcla uniforme
+se alcanza en la zona, porque las gotas transitan (residencia
+~0,1 s) en vez de acumularse. **Las dos palancas del modelo reducido
+quedan refutadas: el ángulo (v0.4.0) y la salida (v0.5.0).**
+
+Tests v0.5.0: 11 passed / 7 failed. Fallan, como corresponde, el
+pico del secador, el valor final y los 5 de vídeo (no hay vídeo).
+Pasan la alineación del NPZ (bandas actualizadas al pico 10,5 s:
+NPZ 5.500, CSV 10.500; final NPZ 3.000, CSV 3.500 — la submuestra a
+6.000 parcelas recoge solo ~la mitad de las gotas en el pico,
+documentado en el test), la salida reducida (0,03 m²), el ángulo
+(40°), la toalla en 0,0 y el cociente final.
+
+### 15.5 Qué sigue (sin autorizar)
+
+Queda la pregunta del volumen de medida del reel (§15.2): si el reel
+mide en pequeño (~25 L junto al penacho), la calibración correcta es
+medir también en pequeño (una sonda de ~25 L en el penacho, con el
+mismo modelo y la misma agua) o aceptar que el modelo no reproduce
+el número del reel. Con el mismo penacho, 19.500 gotas/L en 25 L son
+487.500 gotas (4,9 % de las inyectadas), físicamente plausibles. Las
+demás vías cambiarían el experimento del reel, no el modelo: más agua
+(4,9 mL por secado, imposible con la película de unas manos) o un
+chorro más lento (el reel usa el chorro real a 120 m/s). Antes de
+otra corrida larga, conviene que Francisco decida entre la sonda
+pequeña y cerrar el proyecto como refutación honesta del número del
+reel en 160 L.

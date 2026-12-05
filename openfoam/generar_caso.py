@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Generador de los dos casos OpenFOAM del proyecto secador-vs-toalla (v0.4.0).
+"""Generador de los dos casos OpenFOAM del proyecto secador-vs-toalla (v0.5.0).
 
 Genera, a partir de una plantilla común, los directorios de caso
 ``secador/`` (secador de chorro) y ``toalla/`` (toalla de papel) con el
@@ -27,8 +27,19 @@ de las manos. El total inyectado no cambia respecto a v0.2.0
 (10⁶ gotas/s, ~0,65 mL por secado): no se inventa agua.
 
 Uso:
-    python3 generar_caso.py [directorio_raíz]
+    python3 generar_caso.py [directorio_raíz] [--salida {reducida,completa}]
 Si no se da directorio, se usa el directorio del propio script.
+La salida por defecto es la reducida (v0.5.0); ``completa`` genera
+la salida de v0.4.0 (0,09 m²) como control para los pilotos.
+
+Cambio v0.5.0 (ver docs/modelo.md §15): la rejilla ``salida`` se
+reduce a un tercio (0,09 m² -> 0,03 m², solo la banda superior
+z 2,30-2,40 m): las caras que dejan de ser salida pasan a ser pared
+(rebote de gotas en vez de escape), para retener más gotas en el
+baño y frenar la recirculación que barre la zona de respiración.
+El chorro sigue a 120 m/s y 40°, y la malla sigue teniendo 100.152
+celdas (el corte extra en z = 2,30 m parte un tramo en dos sin
+cambiar el número total de celdas).
 """
 
 import math
@@ -55,11 +66,16 @@ CORTES_Y = [0.0, 0.65, 0.95, 1.6]
 #: los laterales a 0,05 m.
 CELDAS_Y = [13, 12, 13]
 #: Cortes en z: 0,80-0,90 m son las manos; 1,10-1,22 m la boca;
-#: 1,22-1,80 m el penacho hasta la zona de respiración.
-CORTES_Z = [0.0, 0.80, 0.90, 1.10, 1.22, 1.8, 2.1, 2.4]
+#: 1,22-1,80 m el penacho hasta la zona de respiración; 2,10-2,40 m
+#: la rejilla de ventilación (v0.5.0: partida en 2,30 m para poder
+#: reducir la salida a su tramo superior).
+CORTES_Z = [0.0, 0.80, 0.90, 1.10, 1.22, 1.8, 2.1, 2.3, 2.4]
 #: Celdas por tramo en z: 0,05 m fuera del penacho; 0,025 m en
 #: 0,90-1,10 m y 1,22-1,80 m, y 0,024 m en la boca (1,10-1,22 m).
-CELDAS_Z = [16, 2, 8, 5, 23, 6, 6]
+#: v0.5.0: el tramo 2,10-2,40 m se parte en 4 + 2 celdas de 0,05 m
+#: (mismo total, 6): la malla no cambia (mismas caras de celda),
+#: solo se añade una frontera interna de bloque en z = 2,30 m.
+CELDAS_Z = [16, 2, 8, 5, 23, 6, 4, 2]
 #: Tramo en x de las manos (índice en CORTES_X).
 TRAMO_X_MANOS = 0
 #: Tramo en y de las manos (índice en CORTES_Y).
@@ -70,10 +86,38 @@ TRAMO_Z_MANOS = 1
 TRAMO_Y_APARATO = 1
 #: Tramo en z de la boca del aparato (índice en CORTES_Z).
 TRAMO_Z_CHORRO = 3
-#: Tramo en z de la rejilla de ventilación (índice en CORTES_Z).
-#: v0.3.0: el corte extra en 1,80 m desplaza la rejilla al tramo 6;
-#: sigue siendo z 2,10-2,40 m, igual que en v0.2.0.
-TRAMO_Z_SALIDA = 6
+#: Tramos en z de la rejilla de ventilación (índices en CORTES_Z).
+#: v0.5.0: el tramo 2,10-2,40 m se parte en 2,10-2,30 m (tramo 6,
+#: 4 celdas) y 2,30-2,40 m (tramo 7, 2 celdas). La salida COMPLETA
+#: (v0.4.0) son los dos tramos (0,30 m × 0,30 m = 0,09 m²); la
+#: salida REDUCIDA (v0.5.0) es solo el tramo superior (0,30 m ×
+#: 0,10 m = 0,03 m², un tercio): las caras del tramo inferior pasan
+#: a ser pared (rebote de gotas en vez de escape).
+TRAMOS_Z_SALIDA_COMPLETA = (6, 7)
+TRAMOS_Z_SALIDA_REDUCIDA = (7,)
+#: Salida por defecto en v0.5.0: reducida (un tercio del área).
+SALIDA_POR_DEFECTO = "reducida"
+
+
+def area_salida_m2(reducida=True):
+    """Devuelve el área de la rejilla de salida (m²).
+
+    Parámetros:
+        reducida: si es True (v0.5.0, por defecto), solo el tramo
+            superior z 2,30-2,40 m (0,03 m²); si es False, la salida
+            completa de v0.4.0, z 2,10-2,40 m (0,09 m²).
+
+    Devuelve:
+        Área en m²: ancho en y (0,30 m, banda del aparato) por alto
+        en z (suma de los tramos de salida elegidos).
+    """
+    if reducida:
+        tramos = TRAMOS_Z_SALIDA_REDUCIDA
+    else:
+        tramos = TRAMOS_Z_SALIDA_COMPLETA
+    ancho_y = CORTES_Y[TRAMO_Y_APARATO + 1] - CORTES_Y[TRAMO_Y_APARATO]
+    alto_z = sum(CORTES_Z[iz + 1] - CORTES_Z[iz] for iz in tramos)
+    return ancho_y * alto_z
 #: Caja de las manos como obstáculo sólido (m): x, y, z.
 MANOS_CAJA = ((0.0, 0.35), (0.65, 0.95), (0.80, 0.90))
 #: Punto de inyección cónica sobre las manos (m): justo encima de ellas.
@@ -243,10 +287,10 @@ FoamFile
 """ % (clase, ubicacion, objeto)
 
 
-def generar_block_mesh_dict():
-    """Genera el texto de blockMeshDict del baño (v0.3.0).
+def generar_block_mesh_dict(tramos_salida=TRAMOS_Z_SALIDA_REDUCIDA):
+    """Genera el texto de blockMeshDict del baño (v0.3.0, salida v0.5.0).
 
-    Construye 41 bloques (2 tramos en x × 3 en y × 7 en z, menos el
+    Construye 41 bloques (2 tramos en x × 3 en y × 8 en z, menos el
     bloque sólido de las manos) que cubren todo el baño, con los
     parches ``chorro`` (boca del aparato en x = 0), ``salida``
     (rejilla en x = 2,0 m), ``manos`` (caras del bloque sólido de las
@@ -255,6 +299,14 @@ def generar_block_mesh_dict():
     no conforme): el refinamiento a 0,025 m del penacho se hace con
     tramos completos — banda central en y y tramos en z 0,90-1,80 m
     — que se extienden por todo el baño en esa franja.
+    La salida v0.5.0 (por defecto) es solo el tramo superior
+    z 2,30-2,40 m (0,03 m²); con ``tramos_salida`` = (6, 7) se
+    genera la salida completa de v0.4.0 (0,09 m²).
+
+    Parámetros:
+        tramos_salida: tupla con los índices en CORTES_Z de los
+            tramos que forman la rejilla ``salida`` (por defecto,
+            solo el tramo superior, salida reducida v0.5.0).
 
     Devuelve:
         Texto completo del archivo blockMeshDict (unidades en metros).
@@ -311,7 +363,7 @@ def generar_block_mesh_dict():
                 # x = LX (pared opuesta).
                 if ix == len(CORTES_X) - 2:
                     cara = (v1, v2, v6, v5)
-                    if iy == TRAMO_Y_APARATO and iz == TRAMO_Z_SALIDA:
+                    if iy == TRAMO_Y_APARATO and iz in tramos_salida:
                         caras_por_parche["salida"].append(cara)
                     else:
                         caras_por_parche["paredes"].append(cara)
@@ -377,7 +429,9 @@ def generar_block_mesh_dict():
 // 0,05 m con refinamiento local a 0,025 m en el penacho (banda central
 // en y, tramos en z 0,90-1,80 m). Chorro a 120 m/s (v0.3.0).
 // Manos como bloque sólido bajo la boca (x 0-0,35 m, y 0,65-0,95 m,
-// z 0,80-0,90 m). Generado por generar_caso.py — no editar a mano.
+// z 0,80-0,90 m). Salida reducida a un tercio (v0.5.0): solo la banda
+// superior z 2,30-2,40 m (0,03 m²); el resto de la rejilla es pared.
+// Generado por generar_caso.py — no editar a mano.
 
 vertices
 (
@@ -1205,7 +1259,8 @@ method          scotch;
     )
 
 
-def escribir_caso(raiz, nombre, tiempo_final=TIEMPO_FINAL, angulo_grados=None):
+def escribir_caso(raiz, nombre, tiempo_final=TIEMPO_FINAL, angulo_grados=None,
+                 salida=SALIDA_POR_DEFECTO):
     """Escribe el directorio de un caso OpenFOAM completo.
 
     Parámetros:
@@ -1216,6 +1271,8 @@ def escribir_caso(raiz, nombre, tiempo_final=TIEMPO_FINAL, angulo_grados=None):
         angulo_grados: si se da (solo para el secador), el chorro va a
             ese ángulo bajo la horizontal en vez de a
             ANGULO_CHORRO_GRADOS (para los pilotos de ángulo).
+        salida: ``"reducida"`` (v0.5.0, por defecto, 0,03 m²) o
+            ``"completa"`` (v0.4.0, 0,09 m², control para pilotos).
 
     Devuelve:
         Ruta absoluta del directorio del caso creado.
@@ -1225,11 +1282,17 @@ def escribir_caso(raiz, nombre, tiempo_final=TIEMPO_FINAL, angulo_grados=None):
         vector = vector_chorro(angulo_grados)
         parametros["u_chorro"] = vector
         parametros["u_inyeccion"] = vector
+    if salida == "reducida":
+        tramos_salida = TRAMOS_Z_SALIDA_REDUCIDA
+    elif salida == "completa":
+        tramos_salida = TRAMOS_Z_SALIDA_COMPLETA
+    else:
+        raise ValueError("salida debe ser 'reducida' o 'completa'")
     ruta = os.path.join(raiz, nombre)
     for sub in ("0", "constant", "system"):
         os.makedirs(os.path.join(ruta, sub), exist_ok=True)
     archivos = {
-        "system/blockMeshDict": generar_block_mesh_dict(),
+        "system/blockMeshDict": generar_block_mesh_dict(tramos_salida),
         "system/controlDict": generar_control_dict(tiempo_final),
         "system/fvSchemes": _FV_SCHEMES,
         "system/fvSolution": _FV_SOLUTION,
@@ -1303,10 +1366,17 @@ def main(argv):
         default=TIEMPO_FINAL,
         help="tiempo físico simulado en segundos",
     )
+    parser.add_argument(
+        "--salida",
+        choices=("reducida", "completa"),
+        default=SALIDA_POR_DEFECTO,
+        help="rejilla de salida: reducida (v0.5.0, 0,03 m²) o completa "
+        "(v0.4.0, 0,09 m², control para pilotos)",
+    )
     args = parser.parse_args(argv[1:])
     for nombre in ("secador", "toalla"):
         ruta = escribir_caso(
-            args.raiz, nombre, args.tiempo_final, args.angulo
+            args.raiz, nombre, args.tiempo_final, args.angulo, args.salida
         )
         print("caso %s -> %s" % (nombre, ruta))
     angulo = (
@@ -1314,8 +1384,16 @@ def main(argv):
     )
     print(
         "chorro del secador a %.1f° bajo la horizontal, %.0f m/s; "
-        "tiempo final %.1f s; celdas de la malla: %d"
-        % (angulo, VELOCIDAD_CHORRO, args.tiempo_final, numero_celdas())
+        "tiempo final %.1f s; celdas de la malla: %d; "
+        "salida %s (%.3f m²)"
+        % (
+            angulo,
+            VELOCIDAD_CHORRO,
+            args.tiempo_final,
+            numero_celdas(),
+            args.salida,
+            area_salida_m2(args.salida == "reducida"),
+        )
     )
     return 0
 

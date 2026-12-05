@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Diagnóstico de un piloto de ángulo del chorro (secador-vs-toalla v0.4.0).
+"""Diagnóstico de un piloto del secador (secador-vs-toalla v0.5.0).
 
 Mide, en el último instante escrito de un caso piloto (2 s simulados),
 el gas y las gotas en la zona de respiración:
@@ -10,9 +10,13 @@ el gas y las gotas en la zona de respiración:
   escribe ``foamToVTK``).
 - Gotas: concentración en gotas/L en la zona (reutiliza
   ``postprocesar.leer_vtk_nube`` y ``concentracion_en_zona``).
+- Distribución vertical de TODAS las gotas en el aire: centro de masa
+  en z y fracción por encima de 1,4 m (v0.5.0). Son los discriminadores
+  del piloto cuando el conteo en zona es ruido (4-9 parcelas: una
+  parcela son 3,125 gotas/L): miles de parcelas dan estadística.
 
 Uso:
-    python3 diagnostico_piloto.py <directorio_del_caso> [angulo_grados]
+    python3 diagnostico_piloto.py <directorio_del_caso> [angulo_grados] [etiqueta]
 Imprime un JSON con una línea por caso en la salida estándar.
 
 El instante de cada archivo VTK interno se lee de ``log.foamToVTK``
@@ -168,7 +172,7 @@ def estadisticas_gas_en_zona(centros, velocidades):
     }
 
 
-def diagnosticar(directorio_caso, angulo_grados=None):
+def diagnosticar(directorio_caso, angulo_grados=None, etiqueta=None):
     """Diagnostica el último instante escrito de un caso piloto.
 
     Parámetros:
@@ -176,10 +180,14 @@ def diagnosticar(directorio_caso, angulo_grados=None):
             por generar con foamToVTK).
         angulo_grados: ángulo del chorro bajo la horizontal, si se conoce
             (se anota en el resultado para comparar pilotos).
+        etiqueta: texto libre que identifica la variante del piloto
+            (p. ej. ``"salida-0.03"``); se anota en el resultado.
 
     Devuelve:
         Diccionario con el instante, las estadísticas del gas en la
-        zona y la concentración de gotas en la zona.
+        zona, la concentración de gotas en la zona y la distribución
+        vertical de todas las gotas en el aire (centro de masa en z y
+        fracción por encima de 1,4 m).
     """
     postprocesar.convertir_a_vtk(directorio_caso)
     tiempos = tiempos_internos(directorio_caso)
@@ -202,13 +210,31 @@ def diagnosticar(directorio_caso, angulo_grados=None):
     parcelas, gotas, concentracion = postprocesar.concentracion_en_zona(
         puntos, n_particula
     )
+    # Distribución vertical de TODAS las gotas en el aire (v0.5.0):
+    # centro de masa en z y fracción por encima de 1,4 m, ponderados
+    # por nParticle. Con miles de parcelas, estas dos medidas tienen
+    # estadística aunque el conteo en zona sea ruido (4-9 parcelas).
+    pesos = np.asarray(n_particula, dtype=np.float64)
+    gotas_totales = float(pesos.sum())
+    if gotas_totales > 0:
+        com_z = float((puntos[:, 2] * pesos).sum() / gotas_totales)
+        frac_z_mayor_1_4 = float(pesos[puntos[:, 2] > 1.4].sum() / gotas_totales)
+    else:
+        com_z = 0.0
+        frac_z_mayor_1_4 = 0.0
     resultado = {"caso": os.path.basename(directorio_caso), "t_s": tiempo}
     if angulo_grados is not None:
         resultado["angulo_grados"] = float(angulo_grados)
+    if etiqueta is not None:
+        resultado["etiqueta"] = etiqueta
     resultado.update(gas)
     resultado["parcelas_zona"] = parcelas
     resultado["gotas_zona"] = gotas
     resultado["concentracion_gotas_L"] = concentracion
+    resultado["parcelas_totales"] = int(len(puntos))
+    resultado["gotas_totales"] = gotas_totales
+    resultado["com_z_m"] = com_z
+    resultado["frac_z_mayor_1_4_m"] = frac_z_mayor_1_4
     return resultado
 
 
@@ -216,20 +242,23 @@ def main(argv):
     """Punto de entrada del script.
 
     Parámetros:
-        argv: argumentos; el primero es el directorio del caso y el
-            segundo, opcional, el ángulo del chorro en grados.
+        argv: argumentos; el primero es el directorio del caso, el
+            segundo, opcional, el ángulo del chorro en grados, y el
+            tercero, opcional, una etiqueta libre de la variante
+            (p. ej. ``"salida-0.03"``).
 
     Devuelve:
         0 si el diagnóstico se imprimió como JSON en una línea.
     """
     if len(argv) < 2:
         print(
-            "uso: diagnostico_piloto.py <directorio_del_caso> [angulo]",
+            "uso: diagnostico_piloto.py <directorio_del_caso> [angulo] [etiqueta]",
             file=sys.stderr,
         )
         return 2
     angulo = float(argv[2]) if len(argv) > 2 else None
-    resultado = diagnosticar(argv[1], angulo)
+    etiqueta = argv[3] if len(argv) > 3 else None
+    resultado = diagnosticar(argv[1], angulo, etiqueta)
     print(json.dumps(resultado, ensure_ascii=False))
     return 0
 

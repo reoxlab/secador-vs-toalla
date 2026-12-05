@@ -1,12 +1,13 @@
-"""Tests del modelo v0.4.0 de secador-vs-toalla.
+"""Tests del modelo v0.5.0 de secador-vs-toalla.
 
-Verifican las decisiones de modelo que la v0.4.0 no debe romper:
+Verifican las decisiones de modelo que la v0.5.0 no debe romper:
 el chorro va a velocidad real (>100 m/s) y apunta a las manos, el
 total de agua inyectada sigue atado a la película de unas manos
-mojadas (~1 mL por secado, sin inflar nParticle) y la malla fina
-local está en el penacho (0,025 m). Son guardas contra falsear el
-veredicto: si alguno de estos números cambia, la calibración ya no
-es comparable con v0.3.0.
+mojadas (~1 mL por secado, sin inflar nParticle), la malla fina
+local está en el penacho (0,025 m) y la salida está reducida a un
+tercio (0,03 m²). Son guardas contra falsear el veredicto: si alguno
+de estos números cambia, la calibración ya no es comparable con
+v0.3.0/v0.4.0.
 """
 import math
 import os
@@ -25,8 +26,10 @@ MAX_AGUA_ML = 1.0
 MIN_AGUA_ML = 0.1
 #: Diámetro medio de gota (m) de la distribución normal.
 DIAMETRO_MEDIO_M = 50e-6
-#: Celdas de la malla v0.4.0 (40 x 38 x 66 menos las manos; igual que v0.3.0).
-CELDAS_V040 = 100152
+#: Celdas de la malla v0.5.0 (40 x 38 x 66 menos las manos; igual que v0.3.0
+#: y v0.4.0: el corte extra en z = 2,30 m parte un tramo en dos sin
+#: cambiar el total).
+CELDAS_V050 = 100152
 
 
 def _modulo(vector):
@@ -105,7 +108,7 @@ def test_agua_inyectada_sin_inventar():
 
 def test_malla_fina_local_en_el_penacho():
     """La malla tiene 100.152 celdas con 0,025 m en el penacho."""
-    assert generar_caso.numero_celdas() == CELDAS_V040
+    assert generar_caso.numero_celdas() == CELDAS_V050
     # Banda central en y (0,65-0,95 m) a 0,025 m: 12 celdas en 0,30 m.
     assert generar_caso.CELDAS_Y[1] == 12
     # Tramos en z del penacho a 0,025 m: 0,90-1,10 m (8) y 1,22-1,80 m (23).
@@ -113,6 +116,22 @@ def test_malla_fina_local_en_el_penacho():
     assert generar_caso.CELDAS_Z[4] == 23
     # La boca (1,10-1,22 m) queda con 5 celdas (0,024 m).
     assert generar_caso.CELDAS_Z[3] == 5
+
+
+def test_salida_reducida_a_un_tercio():
+    """La salida v0.5.0 mide 0,03 m² (un tercio de los 0,09 m² de v0.4.0)."""
+    reducida = generar_caso.area_salida_m2(reducida=True)
+    assert abs(reducida - 0.03) < 1e-9, (
+        "salida reducida %.4f m², debe ser 0,03 m²" % reducida
+    )
+    completa = generar_caso.area_salida_m2(reducida=False)
+    assert abs(completa - 0.09) < 1e-9, (
+        "salida completa %.4f m², debe ser 0,09 m²" % completa
+    )
+    # La salida por defecto es la reducida (v0.5.0).
+    assert generar_caso.SALIDA_POR_DEFECTO == "reducida"
+    # El corte extra en z = 2,30 m no cambia el total de celdas.
+    assert generar_caso.numero_celdas() == CELDAS_V050
 
 
 def test_toalla_sin_chorro():
@@ -130,12 +149,16 @@ def test_npz_alinea_instantes_con_tiempos():
     corresponden a tiempos[i] y el render dibuja la nube en instantes
     equivocados (error corregido en postprocesar.py, v0.3.0). La
     comprobación es doble: en el instante final (14 s) hay submuestra
-    en v0.4.0 (6.000 parcelas guardadas de un dominio con más, frente
-    a 3.306 en v0.3.0), así que se exige una banda ancha alrededor del
-    valor determinista (2.000 gotas; CSV 3.500); en el pico (6,5 s)
+    (el NPZ guarda como mucho 6.000 parcelas de un dominio con más),
+    así que se exige una banda ancha alrededor del valor medido en
+    v0.5.0 (3.000 gotas; CSV 3.500); en el pico (10,5 s en v0.5.0)
     también hay submuestra, así que se exige una banda ancha alrededor
-    del valor determinista (9.000 gotas; CSV 10.500) que un instante
-    equivocado no cumple (el desalineado daba 12.000 en v0.3.0).
+    del valor medido (5.500 gotas; CSV 10.500). La submuestra es
+    ruidosa: el NPZ guarda ~6.000 de ~11.000 parcelas en el aire, así
+    que en el pico solo recoge ~la mitad de las gotas de la zona y el
+    valor fluctúa ±2.500 gotas entre instantes vecinos; la banda coge
+    un desalineado grueso (el desalineado daba 12.000 en v0.3.0), no
+    un desplazamiento de un solo instante.
     """
     import numpy as np
 
@@ -161,8 +184,8 @@ def test_npz_alinea_instantes_con_tiempos():
         n_particula = datos["n%d" % indice]
         return postprocesar.concentracion_en_zona(puntos, n_particula)[1]
 
-    # Instante final (14 s): con submuestra en v0.4.0, banda ancha
-    # alrededor de 2.000 (CSV 3.500).
+    # Instante final (14 s): con submuestra en v0.5.0, banda ancha
+    # alrededor de 3.000 (CSV 3.500).
     indice_final = int(np.argmin(np.abs(tiempos - 14.0)))
     assert abs(tiempos[indice_final] - 14.0) < 0.01
     gotas_final = gotas_en_zona_npz(indice_final)
@@ -170,11 +193,11 @@ def test_npz_alinea_instantes_con_tiempos():
         "NPZ final %.0f gotas en zona, fuera de [1.000, 5.000]"
         % gotas_final
     )
-    # Pico (6,5 s en v0.4.0): con submuestra, banda ancha alrededor
-    # de 9.000 (CSV 10.500).
-    indice_pico = int(np.argmin(np.abs(tiempos - 6.5)))
-    assert abs(tiempos[indice_pico] - 6.5) < 0.01
+    # Pico (10,5 s en v0.5.0): con submuestra, banda ancha alrededor
+    # de 5.500 (CSV 10.500).
+    indice_pico = int(np.argmin(np.abs(tiempos - 10.5)))
+    assert abs(tiempos[indice_pico] - 10.5) < 0.01
     gotas_pico = gotas_en_zona_npz(indice_pico)
-    assert 7000.0 < gotas_pico < 11000.0, (
-        "NPZ pico %.0f gotas en zona, fuera de [7.000, 11.000]" % gotas_pico
+    assert 3500.0 < gotas_pico < 7500.0, (
+        "NPZ pico %.0f gotas en zona, fuera de [3.500, 7.500]" % gotas_pico
     )
