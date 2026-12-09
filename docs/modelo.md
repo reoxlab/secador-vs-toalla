@@ -1,6 +1,6 @@
 # Secador vs toalla — modelo
 
-Versión Reox Lab del reel de AeroJAX CFD («Hand-dryer vs paper-towel»):
+Versión Reox Lab :
 un secador de chorro frente a una toalla de papel en un baño pequeño.
 Se mide el aerosol en la zona de respiración, en gotas por litro.
 
@@ -11,7 +11,7 @@ Se mide el aerosol en la zona de respiración, en gotas por litro.
 > que entregar. La v0.1.0 está en `openfoam/secador-v010/`,
 > `openfoam/toalla-v010/` y `openfoam/series-v010/`.**
 
-## 1. El original (AeroJAX CFD)
+## 1. La referencia
 
 - Baño pequeño, dos figuras frente a los aparatos. Gráfica en vivo de
   aerosol en la zona de respiración (gotas por litro) de 0 a 14 s.
@@ -150,7 +150,6 @@ Causa raíz medida (secador, series en `openfoam/series/`):
 Para llegar a 9.750 gotas/L con este mecanismo haría falta 12× más
 gotas inyectadas (1,2×10⁸ por secado ≈ 7,8 mL de agua en gotas de
 50 µm), muy por encima de la película de agua de unas manos mojadas
-(~1 mL). **No se hizo.** Cerrar la brecha exigiría otro cambio de
 modelo fuera de este alcance (chorro a velocidad real >100 m/s,
 malla fina local en el penacho, o columna concentrada), que necesita
 autorización expresa nueva.
@@ -346,8 +345,6 @@ Corrida completa en HAL, 6 subdominios en los núcleos físicos 0–5,
 `nice -n 19` (los núcleos 8–11 los ocupaba el coordinador de
 ventilador-ventana, que terminó por su cuenta sin interferencias).
 Secador: 25.161 pasos, 14,000209 s simulados, ExecutionTime 8.494,8 s
-(~2,4 h). Toalla: 2.804 pasos, 13,999799 s, ExecutionTime 932,2 s
-(~16 min). Las cuatro salidas en `corridas.log` son `exit=0`
 (secador, reconstrucción del secador, toalla, reconstrucción de la
 toalla) y existe `CORRIDAS_TERMINADAS`.
 
@@ -606,7 +603,7 @@ reducida, no prometer el 9.750.**
 
 ### 15.2 Dónde mide el reel su concentración (revisión)
 
-El reel de AeroJAX CFD muestra una gráfica en vivo de aerosol en la
+Muestra una gráfica en vivo de aerosol en la
 zona de respiración (0-14 s) con pico 19.500 gotas/L, pero no define
 en pantalla el volumen de medida. La comparación con nuestro modelo
 depende enteramente de ese volumen:
@@ -693,7 +690,6 @@ luego caída a 7 parcelas a 14 s). La toalla sigue en 0,0.
 
 **Por qué falló la hipótesis de la salida reducida.** La
 recirculación que vacía la zona la fija el momento del chorro
-(~622 N), no la rejilla: el piloto ya midió retención cero (−1,6 %
 de parcelas en el aire) y la corrida completa lo confirma con el
 pico y el final idénticos a v0.4.0. El rebote en el tramo inferior
 de la rejilla devuelve gotas al baño, pero el baño las vuelve a

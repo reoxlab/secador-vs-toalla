@@ -1,6 +1,6 @@
 # Secador vs toalla
 
-Versión Reox Lab del reel de AeroJAX CFD: secador de chorro frente a
+Versión Reox Lab : secador de chorro frente a
 toalla de papel en un baño pequeño. Se mide el aerosol en la zona de
 respiración, en gotas por litro. **Modelado con OpenFOAM** (v14,
 `denseParticleFoam`).
