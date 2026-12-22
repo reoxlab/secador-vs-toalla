@@ -27,7 +27,7 @@ Ver `docs/modelo.md` §11–§12.
   tolerancia, sin vídeo. Ver `docs/modelo.md` §7.1 y §10.
 - v0.3.0 (autorizada 2026-12-04 08:14 CST): chorro a **120 m/s**
   (velocidad real), malla **100.152 celdas** (0,025 m en el penacho),
-  Courant máximo 3,0 (validado por piloto), 6 subdominios en HAL,
+  Courant máximo 3,0 (validado por piloto), 6 subdominios en local,
   ~2,4 h de corrida. Mismo total de agua (0,65 mL por secado): no se
   infla `nParticle` ni se mueven las tolerancias. Resultado: pico
   343,8 gotas/L a 10,00 s, final 93,8; 28× por debajo del mínimo de
@@ -38,7 +38,7 @@ Ver `docs/modelo.md` §11–§12.
   Ver `docs/modelo.md` §11–§12.
 - v0.4.0 (autorizada 2026-12-04 14:40 CST): chorro a **40°** (pilotos,
   docs/modelo.md §13), misma velocidad (120 m/s), malla e inyección.
-  Corrida completa en HAL (secador ~2,4 h + toalla ~16 min): pico
+  Corrida completa en local (secador ~2,4 h + toalla ~16 min): pico
   65,6 / final 21,9 gotas/L, toalla 0,0 — fuera de tolerancia, sin
   vídeo; tests 10 passed / 7 failed (docs/modelo.md §14).
 - Tests: 10 passed, 7 failed (v0.4.0). Pasan las 5 guardas del modelo
@@ -70,5 +70,3 @@ python3 openfoam/postprocesar.py openfoam
 python3 render/renderizar_video.py .
 python3 -m pytest tests/ -q
 ```
-
-Todo en español y en sistema métrico. Toda función comentada en español.
